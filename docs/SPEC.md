@@ -1,6 +1,20 @@
 # ShiroMamo 現行技術仕様
 
-更新日 2026-11-26 / 版 0.49
+更新日 2026-12-01 / 版 0.50
+
+## HAMMER-03 空中叩きつけ（実装済み・Unity実行未確認）
+
+ItemData/HammerData.assetのairSlamWindup=.3、airSlamFallSpeed=25、airSlamHorizontalFactor=.25。PlayerAttack.HasAirSlam/IsAirSlamActive公開、CurrentGroundSlamへAirborne/Diving/StartHeight/Range/FallSpeed/HorizontalFactor追加。空中準備終了はDivingへ遷移し、その時点では攻撃せずHostが着地確認後に解決。重力/技入力/着地とジャンプ消費の連携はPlayerController3D。HUDは空中対応の有無で右案内を分岐。コンパイルと.NET数値確認のみ成功、Unity物理/RPCは未確認。詳細はHANDOFF参照。
+
+空中右クリックで0.3秒上下停止→25m/s急降下→床着地時に1度攻撃。水平操作通常25%、技中ジャンプ/ダッシュ不可。技の威力/CD/角度90度/ノックバックは地上共通。射程=5m+開始時の足元から地面までの高度、任意上限なし。Host受理位置で高度を測り開始時保存、向き/会心込み威力も開始時保存。床未検出なら開始しない。壁は着地扱いにしない。中断/全体停止/復帰と多段ジャンプ消費は既存仕様を保持。実装完了と実API/確認範囲は後報。地上版はユーザー試遊で動作報告あり。
+
+## HAMMER-02 地上叩きつけ（実装済み、Unity実行未確認）
+
+実APIはPlayerEquipment.HasGroundSlam、PlayerAttack.HasGroundSlam/CanStartGroundSlam/CurrentGroundSlam/GroundSlamDamagePreview/Range/Angle/Interval。専用GroundSlamStateを同期、開始時RollAttackDamage(true)へ専用倍率を適用して保存。右GetAttackは0のままで専用処理。Monster.TryTakeDamageに省略時1のノックバック速度倍率を追加し右技だけ2倍。通常命中/毒/時間設定は維持。HammerData.assetのsecondaryAction/slamRange/slamAngle/slamHeightTolerance/slamDamageMultiplier/slamInterval/slamWindup/slamKnockbackMultiplierで調整。新partialはPlayerAttack.HammerSlam.cs。Roslynコンパイルと.NET範囲確認のみ成功、Netcode IL生成/Unity実動作は未確認（HANDOFF参照）。
+
+追加承認：溜め中の歩行は維持し空中移行で中断。発動時位置/開始時方向。右CDは開始時計、動作中のみ左右排他。全体停止中は凍結して再開後継続。敵中心の水平距離5m/左右45度と高さ差1.5m以内で命中候補を判定。境界値は試作用、未確認を実装検証済みとは扱わない。
+
+2026-12-01ユーザーが試作用仮設定を承認：右クリックで前方90度・射程5m、通常攻撃2倍、基本間隔1.5秒に既存攻撃速度補正、振りかぶり0.3秒後発動、ノックバック速度2倍・時間同じ。左右攻撃の同時発動不可。向き/威力は開始時に保存、装備解除/死亡で中断。Inspector等から調整可能にする。空中版は今回は実装しない。実API/検証範囲は完了報告後に追記する。以下TWOHAND-01はこの段階の変更前の実装を示す。
 
 ## TWOHAND-01 両手装備・デカハンマー通常攻撃（実装・局所確認済み、試遊待ち）
 

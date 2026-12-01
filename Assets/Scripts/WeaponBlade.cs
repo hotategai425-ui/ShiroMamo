@@ -21,11 +21,16 @@ public class WeaponBlade : MonoBehaviour
     private Vector3 remotePosition;
     private Quaternion remoteRotation;
     private float lastRemoteTime;
+    private int seenSlamId, ignoredSlamId;
+    private bool seenSlamFired;
+    private bool slamPoseShown;
+    private float slamImpactUntil;
 
     public void Initialize(PlayerEquipment owner, bool left, ItemData item)
     {
         equipment = owner;
         attack = owner.GetComponent<PlayerAttack>();
+        ignoredSlamId = attack.CurrentGroundSlam.Active ? 0 : attack.CurrentGroundSlam.AttackId;
         stats = owner.GetComponent<PlayerStats>();
         weapon = item;
         leftHand = left;
@@ -45,6 +50,9 @@ public class WeaponBlade : MonoBehaviour
 
     public void StartSwing(int id)
     {
+        ignoredSlamId = attack.CurrentGroundSlam.AttackId;
+        slamImpactUntil = 0f;
+        slamPoseShown = false;
         attackId = id;
         equippedIndex = equipment.GetEquippedWeaponIndex(leftHand);
         startedAt = Time.time;
@@ -67,6 +75,7 @@ public class WeaponBlade : MonoBehaviour
     private void LateUpdate()
     {
         if (equipment == null || !equipment.IsSpawned) return;
+        if (ShowGroundSlam()) return;
         if (!equipment.IsOwner)
         {
             if (remotePoseActive)
@@ -125,6 +134,30 @@ public class WeaponBlade : MonoBehaviour
     {
         transform.localPosition = restPosition;
         transform.localRotation = restRotation;
+    }
+
+    private bool ShowGroundSlam()
+    {
+        if (!leftHand || !weapon.HasGroundSlam) return false;
+        var state = attack.CurrentGroundSlam;
+        if (state.AttackId == 0 || state.AttackId == ignoredSlamId) return false;
+        if (state.InstanceId != equipment.GetWeaponInstance(true).InstanceId || stats.IsDead)
+        { slamImpactUntil = 0f; if (slamPoseShown) RestorePose(); slamPoseShown = false; return false; }
+        if (seenSlamId != state.AttackId)
+        { seenSlamId = state.AttackId; seenSlamFired = false; slamImpactUntil = 0f; }
+        if (state.Fired && !seenSlamFired)
+        { seenSlamFired = true; slamImpactUntil = Time.time + 0.12f; }
+        if (!state.Active && Time.time >= slamImpactUntil)
+        { if (slamPoseShown) RestorePose(); slamPoseShown = false; return false; }
+        swinging = false;
+        remotePoseActive = false;
+        float progress = state.Active ? 1f - state.Remaining / Mathf.Max(0.01f, state.Duration) : 1f;
+        Quaternion facing = Quaternion.LookRotation(state.Direction);
+        transform.rotation = facing * (state.Active && !state.Diving ? Quaternion.Euler(Mathf.Lerp(20f, -60f, progress), 0f, 0f)
+            : Quaternion.Euler(100f, 0f, 0f));
+        transform.localPosition = restPosition;
+        slamPoseShown = true;
+        return true;
     }
 
     private void OnDisable() => CancelSwing();

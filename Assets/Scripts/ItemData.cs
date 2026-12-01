@@ -5,6 +5,7 @@ public enum ItemSlot { Weapon, Armor }
 public enum ItemRarity { Common, Rare, Epic }
 public enum WeaponAttackType { Melee = 0, Projectile = 1, ShieldBash = 2 }
 public enum WeaponHandedness { OneHanded = 0, TwoHanded = 1 }
+public enum WeaponSecondaryAction { None = 0, GroundSlam = 1 }
 
 [Serializable]
 public class WeaponRarityRoll
@@ -34,6 +35,20 @@ public class ItemData : ScriptableObject
     public WeaponAttackType attackType = WeaponAttackType.Melee;
     public WeaponHandedness handedness;
     public bool UsesTwoHands => handedness == WeaponHandedness.TwoHanded;
+    [Header("両手武器の右クリック技")]
+    public WeaponSecondaryAction secondaryAction;
+    public bool HasGroundSlam => UsesTwoHands && IsMeleeAttack && secondaryAction == WeaponSecondaryAction.GroundSlam;
+    [Min(0.01f)] public float slamRange = 5f;
+    [Range(0f, 360f)] public float slamAngle = 90f;
+    [Min(0f)] public float slamHeightTolerance = 1.5f;
+    [Min(0f)] public float slamDamageMultiplier = 2f;
+    [Min(0.02f)] public float slamInterval = 1.5f;
+    [Min(0.01f)] public float slamWindup = 0.3f;
+    [Min(0f)] public float slamKnockbackMultiplier = 2f;
+    [Header("空中叩きつけ")]
+    [Min(0.01f)] public float airSlamWindup = 0.3f;
+    [Min(0.01f)] public float airSlamFallSpeed = 25f;
+    [Range(0f, 1f)] public float airSlamHorizontalFactor = 0.25f;
     public bool IsShield => attackType == WeaponAttackType.ShieldBash;
     public bool IsMeleeAttack => attackType == WeaponAttackType.Melee || IsShield;
     public MagicProjectile projectilePrefab;

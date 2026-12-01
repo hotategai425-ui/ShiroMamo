@@ -31,6 +31,8 @@ public class PlayerEquipment : NetworkBehaviour
     public bool UsesTwoHandedWeapon => hands.Value.LeftInstanceId != 0 && hands.Value.LeftInstanceId == hands.Value.RightInstanceId;
     public ItemInstance TwoHandedWeaponInstance => UsesTwoHandedWeapon ? GetWeaponInstance(true) : default;
     public bool IsAttackHandEnabled(bool leftHand) => !UsesTwoHandedWeapon || leftHand;
+    public bool HasGroundSlam => UsesTwoHandedWeapon && TwoHandedWeaponInstance.Definition != null
+        && TwoHandedWeaponInstance.Definition.HasGroundSlam;
     public ItemData Armor => ItemDatabase.Get(armorIndex.Value);
 
     public ItemData GetWeapon(bool leftHand) => leftHand ? LeftWeapon : RightWeapon;

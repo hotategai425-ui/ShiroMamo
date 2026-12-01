@@ -21,6 +21,8 @@ public class PlayerController3D : NetworkBehaviour
     private bool awaitingGroundSeparation;
     private float jumpedAtFixedTime;
     private float supportedAtFixedTime = float.NegativeInfinity;
+    private bool controllingAirSlam, savedAirGravity, airSlamLanded, airLandingSent;
+    private int controlledSlamId;
 
     private void Awake()
     {
@@ -52,6 +54,8 @@ public class PlayerController3D : NetworkBehaviour
     private void Update()
     {
         if (!IsSpawned || !IsOwner) return;
+        if (GetComponent<PlayerAttack>().IsAirSlamActive)
+        { jumpRequested = false; blinkRequested = false; return; }
         if (stats.IsDead || stats.Equipment.IsControlBlocked)
         {
             jumpRequested = false;
@@ -71,6 +75,13 @@ public class PlayerController3D : NetworkBehaviour
     private void FixedUpdate()
     {
         if (!IsSpawned || !IsOwner) return;
+
+        var attack = GetComponent<PlayerAttack>();
+        var slam = attack.CurrentGroundSlam;
+        bool airActive = slam.Active && slam.Airborne && !stats.IsDead && stats.Equipment.HasGroundSlam
+            && stats.Equipment.TwoHandedWeaponInstance.InstanceId == slam.InstanceId;
+        if (controllingAirSlam && (!airActive || controlledSlamId != slam.AttackId)) ExitAirSlamControl();
+        if (airActive) { StepAirSlam(attack, slam); return; }
 
         Vector3 vel = rb.linearVelocity;
 
@@ -121,6 +132,117 @@ public class PlayerController3D : NetworkBehaviour
         Vector3 horizontalVelocity = blinkRemainingDistance > 0f ? StepBlink() : dir * stats.MoveSpeed;
         rb.linearVelocity = new Vector3(horizontalVelocity.x, vel.y, horizontalVelocity.z);
     }
+
+    public bool IsGroundedForAttack => !awaitingGroundSeparation && rb.linearVelocity.y <= 0.1f && IsGrounded();
+
+    public bool HasSlamFloorSupport
+    {
+        get
+        {
+            Bounds bounds = capsule.bounds;
+            float radius = Mathf.Min(bounds.extents.x, bounds.extents.z) * 0.9f;
+            foreach (var hit in Physics.SphereCastAll(bounds.center, radius, Vector3.down,
+                bounds.extents.y - radius + 0.08f, ~0, QueryTriggerInteraction.Ignore))
+                if (IsSlamFloor(hit.collider, hit.normal)) return true;
+            return false;
+        }
+    }
+
+    public bool TryGetSlamStartHeight(out float height)
+    {
+        height = 0f;
+        float nearest = float.PositiveInfinity;
+        Vector3 foot = capsule.bounds.center - Vector3.up * capsule.bounds.extents.y;
+        foreach (var hit in Physics.RaycastAll(foot + Vector3.up * 0.05f, Vector3.down, Mathf.Infinity, ~0, QueryTriggerInteraction.Ignore))
+        {
+            if (!IsSlamFloor(hit.collider, hit.normal) || hit.distance >= nearest) continue;
+            float measured = Mathf.Max(0f, foot.y - hit.point.y);
+            if (float.IsNaN(measured) || float.IsInfinity(measured)) continue;
+            nearest = hit.distance;
+            height = measured;
+        }
+        return !float.IsPositiveInfinity(nearest);
+    }
+
+    private static bool IsSlamFloor(Collider shape, Vector3 normal) => normal.y >= 0.5f
+        && shape.GetComponentInParent<PlayerStats>() == null && shape.GetComponentInParent<Monster>() == null
+        && shape.GetComponentInParent<Pickup>() == null && shape.GetComponentInParent<MagicProjectile>() == null;
+
+    private void StepAirSlam(PlayerAttack attack, GroundSlamState slam)
+    {
+        if (!controllingAirSlam)
+        {
+            controllingAirSlam = true;
+            controlledSlamId = slam.AttackId;
+            savedAirGravity = rb.useGravity;
+            rb.useGravity = false;
+            airSlamLanded = airLandingSent = false;
+            if (usedJumps == 0) usedJumps = 1;
+        }
+        jumpRequested = blinkRequested = false;
+        blinkRemainingDistance = 0f;
+        if (stats.IsGamePaused || Time.timeScale == 0f) return;
+        if (cam == null && Camera.main != null) cam = Camera.main.GetComponent<CameraFollow>();
+        float yaw = cam != null ? cam.Yaw : transform.eulerAngles.y;
+        Quaternion facing = Quaternion.Euler(0f, yaw, 0f);
+        transform.rotation = facing;
+        Vector2 input = stats.Equipment.IsControlBlocked ? Vector2.zero : GameInput.Move;
+        Vector3 horizontal = facing * new Vector3(input.x, 0f, input.y) * (stats.MoveSpeed * slam.HorizontalFactor);
+        float stepTime = Time.fixedDeltaTime;
+        float horizontalDistance = horizontal.magnitude * stepTime;
+        if (horizontalDistance > 0f)
+            foreach (var hit in rb.SweepTestAll(horizontal.normalized, horizontalDistance + 0.02f, QueryTriggerInteraction.Ignore))
+                if (Vector3.Dot(horizontal.normalized, hit.normal) < -0.01f)
+                    horizontalDistance = Mathf.Min(horizontalDistance, Mathf.Max(0f, hit.distance - 0.02f));
+        horizontal = horizontal.normalized * (horizontalDistance / stepTime);
+        float downward = 0f;
+        if (slam.Diving)
+        {
+            bool support = HasSlamFloorSupport;
+            if (airSlamLanded && !support) airSlamLanded = false;
+            if (support) airSlamLanded = true;
+            if (!airSlamLanded)
+            {
+                float distance = slam.FallSpeed * stepTime;
+                float nearest = distance + 0.02f;
+                bool floor = false;
+                foreach (var hit in rb.SweepTestAll(Vector3.down, nearest, QueryTriggerInteraction.Ignore))
+                {
+                    if (hit.normal.y < 0.01f || hit.distance > nearest) continue;
+                    nearest = hit.distance;
+                    floor = IsSlamFloor(hit.collider, hit.normal);
+                }
+                downward = Mathf.Min(distance, Mathf.Max(0f, nearest - 0.02f)) / stepTime;
+                if (floor) airSlamLanded = true;
+            }
+            if (airSlamLanded)
+            {
+                ResetJumpConsumption(); // Only a swept/observed environment floor replenishes jumps.
+                if (!airLandingSent)
+                {
+                    airLandingSent = true;
+                    attack.ReportAirSlamLanding(slam.AttackId, slam.InstanceId);
+                }
+            }
+        }
+        rb.linearVelocity = new Vector3(horizontal.x, -downward, horizontal.z);
+    }
+
+    private void ExitAirSlamControl()
+    {
+        if (controllingAirSlam && rb != null) rb.useGravity = savedAirGravity;
+        controllingAirSlam = false;
+        airSlamLanded = airLandingSent = false;
+        jumpRequested = blinkRequested = false;
+    }
+
+    public override void OnNetworkDespawn()
+    {
+        ExitAirSlamControl();
+        base.OnNetworkDespawn();
+    }
+
+    private void OnDisable() => ExitAirSlamControl();
 
     private bool IsGrounded()
     {

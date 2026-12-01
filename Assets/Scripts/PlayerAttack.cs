@@ -4,7 +4,7 @@ using UnityEngine;
 
 // 左右のクリックを受け取り、ホストが攻撃判定を行う。
 [RequireComponent(typeof(PlayerStats))]
-public class PlayerAttack : NetworkBehaviour
+public partial class PlayerAttack : NetworkBehaviour
 {
     [SerializeField] private float attackRange = 3f;
     [SerializeField] private float attackInterval = 0.5f;
@@ -26,6 +26,7 @@ public class PlayerAttack : NetworkBehaviour
         public int EquippedIndex;
         public ItemData Weapon;
         public double ExpiresAt;
+        public double MotionEndsAt;
         public float Progress = -1f;
         public Vector3 Position;
         public Quaternion Rotation;
@@ -44,6 +45,8 @@ public class PlayerAttack : NetworkBehaviour
 
     private void Update()
     {
+        if (IsSpawned && IsServer) TickGroundSlam();
+        if (IsOwner && localSlamPending && groundSlam.Value.AttackId >= localSlamId) localSlamPending = false;
         if (!IsSpawned || !IsOwner || !CanAttack() || stats.Equipment.IsControlBlocked) return;
 
         bool leftPressed = GameInput.HandPressed(leftHand: true);
@@ -60,6 +63,7 @@ public class PlayerAttack : NetworkBehaviour
     public bool RequestAttack(bool leftHand, Vector3 aim)
     {
         if (!IsSpawned || !IsOwner) return false;
+        if (!leftHand && stats.Equipment.HasGroundSlam) return BeginAttack(false, aim) != 0;
         ItemData weapon = stats.Equipment.GetWeapon(leftHand);
         bool melee = weapon != null && weapon.IsMeleeAttack;
         WeaponBlade blade = stats.Equipment.GetWeaponBlade(leftHand);
@@ -73,6 +77,8 @@ public class PlayerAttack : NetworkBehaviour
     // 追跡入力はこの戻り値を使ってSubmitMeleePoseへ姿勢を送れる。
     public int BeginAttack(bool leftHand, Vector3 aim)
     {
+        if (!leftHand && stats.Equipment.HasGroundSlam) return BeginGroundSlam(aim);
+        if (stats.Equipment.UsesTwoHandedWeapon && (groundSlam.Value.Active || localSlamPending)) return 0;
         if (!stats.Equipment.IsAttackHandEnabled(leftHand)) return 0;
         if (!IsSpawned || !IsOwner || !CanAttack() || stats.Equipment.IsControlBlocked) return 0;
         if (!(aim.sqrMagnitude > 0f) || float.IsInfinity(aim.sqrMagnitude)) return 0;
@@ -83,6 +89,7 @@ public class PlayerAttack : NetworkBehaviour
         ref double next = ref (leftHand ? ref localNextLeftAttack : ref localNextRightAttack);
         if (now < next) return 0;
         next = now + stats.GetAttackInterval(attackInterval, weapon);
+        if (leftHand && stats.Equipment.UsesTwoHandedWeapon) localPrimaryEndsAt = now + stats.GetSwingDuration(weapon);
         int id = ++nextAttackId;
         AttackRpc(leftHand, aim, id);
         return id;
@@ -92,6 +99,7 @@ public class PlayerAttack : NetworkBehaviour
     private void AttackRpc(bool leftHand, Vector3 aim, int attackId)
     {
         if (!stats.Equipment.IsAttackHandEnabled(leftHand)) return;
+        if (stats.Equipment.UsesTwoHandedWeapon && groundSlam.Value.Active) return;
         if (!CanAttack()) return;
         ref int lastAccepted = ref (leftHand ? ref lastAcceptedLeftAttackId : ref lastAcceptedRightAttackId);
         if (attackId <= 0 || attackId <= lastAccepted) return;
@@ -132,6 +140,7 @@ public class PlayerAttack : NetworkBehaviour
             swing.EquippedIndex = stats.Equipment.GetEquippedWeaponIndex(leftHand);
             swing.Weapon = weapon;
             swing.ExpiresAt = now + stats.GetSwingDuration(weapon) + 0.35f;
+            swing.MotionEndsAt = now + stats.GetSwingDuration(weapon);
             swing.Progress = -1f;
             swing.HasPose = false;
             swing.Consumed = false;
@@ -165,6 +174,7 @@ public class PlayerAttack : NetworkBehaviour
         if (!IsServer) return;
         leftSwing.Weapon = null;
         rightSwing.Weapon = null;
+        CancelGroundSlam();
     }
 
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]

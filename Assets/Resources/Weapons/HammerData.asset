@@ -18,6 +18,17 @@ MonoBehaviour:
   pickupVisualPrefab: {fileID: 3342264638143983543, guid: 7137875f252aa0d4d9dffd8f46427de3, type: 3}
   attackType: 0
   handedness: 1
+  secondaryAction: 1
+  slamRange: 5
+  slamAngle: 90
+  slamHeightTolerance: 1.5
+  slamDamageMultiplier: 2
+  slamInterval: 1.5
+  slamWindup: 0.3
+  slamKnockbackMultiplier: 2
+  airSlamWindup: 0.3
+  airSlamFallSpeed: 25
+  airSlamHorizontalFactor: 0.25
   projectilePrefab: {fileID: 0}
   projectileSpeed: 20
   projectileLifetime: 2

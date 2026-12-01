@@ -1,6 +1,32 @@
 # ShiroMamo 引き継ぎ
 
-更新日 2026-11-26
+更新日 2026-12-01
+
+## HAMMER-03 空中叩きつけ（実装済み・Unity実行未確認、試遊待ち）
+
+基礎/UI予約返却済み。空中版追加変更はPlayerAttack.HammerSlam.cs/PlayerController3D.cs/ItemData.cs/HammerData.asset/WeaponBlade.csとHUD右案内。Host受理時の床高度を保存、Owner状態分岐で溜め/急降下、床Sweepと支持で着地を通知しHost同期位置で再検証して一度解決。重力は退避し終了/取消/Disable/Despawnで復元。開始高度や着地をOwner申告だけで確定しない。通知先着時は位置到着を待つ（任意タイムアウトなし）。設定airSlamWindup=.3/airSlamFallSpeed=25/airSlamHorizontalFactor=.25。HasAirSlam/IsAirSlamActiveとCurrentGroundSlamのAirborne/Diving/StartHeight/Range等公開。
+
+付属Roslynで現全C#コンパイル成功報告（Logs/hammer-air-roslyn.log）、実範囲関数/相遷移等の.NET15確認成功（Logs/hammer-air-managed-check.log）。UIもコンパイル・分岐レビュー成功。Unity IL処理/Play・床Sweep/壁/斜面/重力復帰/多段消費・着地一発動/停止復帰/RPC/実表示/別PC・Relay/Buildは未確認。PackageCache修復拡大なし。OwnerとHostの接地観測差や受理待ちで操作感に遅延が出る可能性あり。ユーザーにジャンプ右クリック・高低差射程・壁際・取消後通常移動を試遊依頼。コミットpushなし。
+
+地上版にユーザーが「できてた」と試遊報告（別PCや全項目確認へ拡大しない）。空中版の提案へ「お願いします」で承認。開始0.3秒は上下停止、その後下向き25m/s、水平は通常25%、技中jump/dash不可。地面を検出できない場合は開始拒否。壁接触では発動せず床着地時だけ攻撃。死亡/持替/戦闘終了で中断して通常移動・重力を復元。全体停止中は凍結/再開後継続。威力/CD/90度/ノックバックは地上共通、射程のみ5m+開始高度（上限なし）、高度で威力を変えない。
+
+基礎予約：PlayerAttack.HammerSlam.cs、PlayerAttack.cs、PlayerController3D.cs、ItemData.cs、Resources/Weapons/HammerData.asset、WeaponBlade.cs。既存地上版/多段ジャンプ差分保持。開始高度はHost受理時のCapsule足元から最寄り有効環境床までを測り、Owner申告高度は信用しない。Owner物理の状態分岐とSweepで床抜けを防ぎ、Hostは同期位置の床支持と状態/個体/攻撃IDを検証して着地攻撃を1度だけ確定。地上の分岐は維持。位置到着と着地通知の順序違いを許容する設計。新規ヘルパー/追加ファイルや任意タイムアウト値が必要なら報告。
+
+UI予約HUD.csの空中未実装案内更新のみ、基礎の実API照合後に着手。モデル/シーン/Prefab/Monster/PlayerEquipment/Packages/共通文書は基礎対象外。隔離PackageCache修復拡大なし、付属Roslynと短い必要確認まで。Unity実行/RPC/実手触り未確認は区別しユーザー試遊へ。コミットpushなし。
+
+## HAMMER-02 地上叩きつけ（実装済み・Unity実行未確認、試遊待ち）
+
+基礎/UI予約返却済み。変更はItemData/HammerData.asset/PlayerAttack/PlayerEquipment/Monster/WeaponBlade/PlayerController3D（接地読取のみ）/HUD、新規PlayerAttack.HammerSlam.cs/meta。Hostが開始時の個体ID/攻撃ID/接地/間隔/左動作を検証し、ダメージ・会心・方向・設定を保存、同期残秒から表示。設定先はResources/Weapons/HammerData.assetのsecondaryActionとslam各項目。GetAttack(false)は0を維持し専用経路で右技を扱う。UIはHasGroundSlamで地上技案内。
+
+検証制約：隔離UnityはPackageCacheのmeta/Services型欠落で失敗し復旧を打切り。製品Packages/設定無変更。代替のUnity付属Roslyn＋既存Bee DLLによる全製品C#コンパイル成功報告（Logs/hammer-slam-roslyn.log）。実範囲関数と状態の.NET上13確認成功（Logs/hammer-slam-managed-check.log）。UIはコンパイルと分岐照合。Unity IL処理/Play/実RPC/実攻撃・遮蔽・ノックバック・中断/停止再開/実GUI/別PC/Relay/Buildは未確認。ユーザーには最初にEditorのコンパイルエラー有無とCreatorハンマー右クリックを確認してもらう。コミットpushなし。
+
+追加境界動作もユーザーが「いいよ」と承認：準備中は通常移動可、空中へ出たら中断。発動時の本人位置から開始時保存方向へ攻撃。1.5秒間隔は開始時から、動作終了後は右の待ち時間中でも左通常攻撃可。全体停止中は準備を凍結し解除後継続。敵中心の水平距離/角度で判定し、高さ差は既存素手と同じ1.5m以内。UIの最小案内は完了報告済み（コンパイルと分岐コード照合、実表示未確認）。基礎は隔離PackageCacheのmeta欠落でコンパイル未成功、必要範囲の環境復旧と短い局所確認を再開。製品Packages/設定を変更せず、環境復旧を無制限に拡大しない。
+
+ユーザー承認の試遊設定：前方90度/射程5m、通常攻撃2倍、間隔1.5秒（既存攻撃速度補正）、振りかぶり0.3秒、ノックバック速度2倍/時間は通常と同じ。左右同時攻撃不可、向き/威力は開始時固定、装備解除/死亡で中断。調整可能な設定にし、地上のみ実装。空中溜め/急降下/高度射程は次段。既存通常攻撃/多段ジャンプ/ドロップ等を維持。
+
+着手前statusクリーン、基礎/UIは前回予約返却済み・notLoaded。基礎予約：PlayerAttack.cs、PlayerEquipment.cs（右攻撃の有効化と技照会の必要最小限）、ItemData.cs、Resources/Weapons/HammerData.asset、Monster.cs（命中ごとのノックバック倍率）、WeaponBlade.cs（ハンマー専用叩きつけ表示）。必要なら新規専用攻撃状態/同期型cs/meta。PlayerController3Dは接地状態の読取APIが必要な場合だけ予約し、移動仕様は変更しない。まず開始/発動時の接地・移動/停止時の扱いとAPIを報告し、未確定の動作は相談。シーン/既存Prefab/モデル原本/敵データ/他武器の性能/共有文書は基礎対象外。
+
+UI予約はHUD.csの右クリック叩きつけ表示のみ、実API照合後に編集。技の数式/判定/同期をUIへ重複実装しない。基礎はホスト確定・1攻撃1回・各敵1回・遮蔽/停止/Owner検証/ダメージ通知を維持。コンパイルと短い変更箇所確認のみ、画像/全回帰なし。実操作と爽快感はユーザー試遊。コミットpushは別指示まで不可。
 
 ## 本日の終了・次回再開（2026-11-26）
 

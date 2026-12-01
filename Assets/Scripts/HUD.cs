@@ -530,6 +530,13 @@ public class HUD : MonoBehaviour
 
     private static string WeaponLabel(PlayerStats player, bool leftHand)
     {
+        if (!leftHand && player.Equipment.HasGroundSlam)
+        {
+            var attack = player.GetComponent<PlayerAttack>();
+            return attack != null && attack.HasAirSlam
+                ? "右クリック：叩きつけ\n地上・空中に対応"
+                : "右クリック：地上叩きつけ\n空中は未実装";
+        }
         if (player.Equipment.UsesTwoHandedWeapon && !player.Equipment.IsAttackHandEnabled(leftHand))
             return "右クリック：叩きつけ（未実装）";
         var instance = player.Equipment.GetWeaponInstance(leftHand);

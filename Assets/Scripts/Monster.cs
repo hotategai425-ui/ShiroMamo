@@ -29,6 +29,7 @@ public class Monster : NetworkBehaviour
     private Vector3 pausedAngularVelocity;
     private Vector3 knockbackDirection;
     private float knockbackRemaining;
+    private float knockbackMultiplier = 1f;
     private Color pendingTint = new Color(0f, 0f, 0f, 0f);
 
     private void Awake()
@@ -192,7 +193,7 @@ public class Monster : NetworkBehaviour
     public void TakeDamage(AttackDamageResult attack, PlayerStats attacker, Vector3 hitDirection = default)
         => TryTakeDamage(DamageContext.Direct(attack, attacker), hitDirection);
 
-    public bool TryTakeDamage(DamageContext context, Vector3 hitDirection = default)
+    public bool TryTakeDamage(DamageContext context, Vector3 hitDirection = default, float knockbackSpeedMultiplier = 1f)
     {
         var attack = context.Damage;
         float amount = attack.Amount;
@@ -218,7 +219,9 @@ public class Monster : NetworkBehaviour
 
         // 重ねて被弾した場合は、最後の攻撃方向へ押し戻す。速度は加算しない。
         knockbackDirection = direction.normalized;
-        knockbackRemaining = data.knockbackDuration;
+        knockbackMultiplier = float.IsNaN(knockbackSpeedMultiplier) || float.IsInfinity(knockbackSpeedMultiplier)
+            ? 1f : Mathf.Max(0f, knockbackSpeedMultiplier);
+        knockbackRemaining = knockbackMultiplier > 0f ? data.knockbackDuration : 0f;
         return true;
     }
 
@@ -246,7 +249,7 @@ public class Monster : NetworkBehaviour
     private void MoveKnockback()
     {
         float stepTime = Mathf.Min(Time.fixedDeltaTime, knockbackRemaining);
-        float speed = data.knockbackSpeed * Mathf.Clamp01(knockbackRemaining / data.knockbackDuration);
+        float speed = data.knockbackSpeed * knockbackMultiplier * Mathf.Clamp01(knockbackRemaining / data.knockbackDuration);
         float distance = speed * stepTime;
         var hits = rb.SweepTestAll(knockbackDirection, distance + 0.05f, QueryTriggerInteraction.Ignore);
         foreach (var hit in hits)
