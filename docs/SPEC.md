@@ -4,6 +4,8 @@
 
 ## HAMMER-03 空中叩きつけ（実装済み・Unity実行未確認）
 
+2026-12-02試遊で急降下が敵接触により停止する不具合を報告。承認修正でDiving相だけOwner Rigidbodyの物理Colliderと同Manager敵Colliderを一時IgnoreCollision、水平/下降Sweepも敵除外。床/壁/味方/溜め/通常移動の接触は維持。終了/中断/死亡/Disable/Despawnと停止中取消で変更ペアだけ元の状態へ復元。新規敵も更新。Host着地判定は維持。Roslynコンパイル成功、実物理解消は試遊待ち。
+
 ItemData/HammerData.assetのairSlamWindup=.3、airSlamFallSpeed=25、airSlamHorizontalFactor=.25。PlayerAttack.HasAirSlam/IsAirSlamActive公開、CurrentGroundSlamへAirborne/Diving/StartHeight/Range/FallSpeed/HorizontalFactor追加。空中準備終了はDivingへ遷移し、その時点では攻撃せずHostが着地確認後に解決。重力/技入力/着地とジャンプ消費の連携はPlayerController3D。HUDは空中対応の有無で右案内を分岐。コンパイルと.NET数値確認のみ成功、Unity物理/RPCは未確認。詳細はHANDOFF参照。
 
 空中右クリックで0.3秒上下停止→25m/s急降下→床着地時に1度攻撃。水平操作通常25%、技中ジャンプ/ダッシュ不可。技の威力/CD/角度90度/ノックバックは地上共通。射程=5m+開始時の足元から地面までの高度、任意上限なし。Host受理位置で高度を測り開始時保存、向き/会心込み威力も開始時保存。床未検出なら開始しない。壁は着地扱いにしない。中断/全体停止/復帰と多段ジャンプ消費は既存仕様を保持。実装完了と実API/確認範囲は後報。地上版はユーザー試遊で動作報告あり。

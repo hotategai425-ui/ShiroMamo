@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;
 
@@ -23,6 +24,13 @@ public class PlayerController3D : NetworkBehaviour
     private float supportedAtFixedTime = float.NegativeInfinity;
     private bool controllingAirSlam, savedAirGravity, airSlamLanded, airLandingSent;
     private int controlledSlamId;
+    private sealed class AirSlamCollisionPair
+    {
+        public Collider Player, Enemy;
+        public bool WasIgnored, Changed;
+    }
+    private readonly Dictionary<ulong, AirSlamCollisionPair> airSlamCollisionPairs = new();
+    private readonly List<ulong> expiredAirSlamPairs = new();
 
     private void Awake()
     {
@@ -54,7 +62,12 @@ public class PlayerController3D : NetworkBehaviour
     private void Update()
     {
         if (!IsSpawned || !IsOwner) return;
-        if (GetComponent<PlayerAttack>().IsAirSlamActive)
+        var attack = GetComponent<PlayerAttack>();
+        var slam = attack.CurrentGroundSlam;
+        if (controllingAirSlam && (!slam.Active || !slam.Airborne || slam.AttackId != controlledSlamId || stats.IsDead
+            || !stats.Equipment.HasGroundSlam || stats.Equipment.TwoHandedWeaponInstance.InstanceId != slam.InstanceId))
+            ExitAirSlamControl(); // Also restore while shared pause prevents FixedUpdate.
+        if (attack.IsAirSlamActive)
         { jumpRequested = false; blinkRequested = false; return; }
         if (stats.IsDead || stats.Equipment.IsControlBlocked)
         {
@@ -181,6 +194,7 @@ public class PlayerController3D : NetworkBehaviour
         }
         jumpRequested = blinkRequested = false;
         blinkRemainingDistance = 0f;
+        RefreshAirSlamEnemyCollisions(slam.Diving);
         if (stats.IsGamePaused || Time.timeScale == 0f) return;
         if (cam == null && Camera.main != null) cam = Camera.main.GetComponent<CameraFollow>();
         float yaw = cam != null ? cam.Yaw : transform.eulerAngles.y;
@@ -192,7 +206,8 @@ public class PlayerController3D : NetworkBehaviour
         float horizontalDistance = horizontal.magnitude * stepTime;
         if (horizontalDistance > 0f)
             foreach (var hit in rb.SweepTestAll(horizontal.normalized, horizontalDistance + 0.02f, QueryTriggerInteraction.Ignore))
-                if (Vector3.Dot(horizontal.normalized, hit.normal) < -0.01f)
+                if ((!slam.Diving || hit.collider.GetComponentInParent<Monster>() == null)
+                    && Vector3.Dot(horizontal.normalized, hit.normal) < -0.01f)
                     horizontalDistance = Mathf.Min(horizontalDistance, Mathf.Max(0f, hit.distance - 0.02f));
         horizontal = horizontal.normalized * (horizontalDistance / stepTime);
         float downward = 0f;
@@ -208,7 +223,7 @@ public class PlayerController3D : NetworkBehaviour
                 bool floor = false;
                 foreach (var hit in rb.SweepTestAll(Vector3.down, nearest, QueryTriggerInteraction.Ignore))
                 {
-                    if (hit.normal.y < 0.01f || hit.distance > nearest) continue;
+                    if (hit.collider.GetComponentInParent<Monster>() != null || hit.normal.y < 0.01f || hit.distance > nearest) continue;
                     nearest = hit.distance;
                     floor = IsSlamFloor(hit.collider, hit.normal);
                 }
@@ -230,10 +245,55 @@ public class PlayerController3D : NetworkBehaviour
 
     private void ExitAirSlamControl()
     {
+        RestoreAirSlamEnemyCollisions();
         if (controllingAirSlam && rb != null) rb.useGravity = savedAirGravity;
         controllingAirSlam = false;
         airSlamLanded = airLandingSent = false;
         jumpRequested = blinkRequested = false;
+    }
+
+    private void RefreshAirSlamEnemyCollisions(bool diving)
+    {
+        if (!diving) { RestoreAirSlamEnemyCollisions(); return; }
+        expiredAirSlamPairs.Clear();
+        foreach (var entry in airSlamCollisionPairs)
+            if (entry.Value.Player == null || entry.Value.Enemy == null) expiredAirSlamPairs.Add(entry.Key);
+        foreach (ulong key in expiredAirSlamPairs) airSlamCollisionPairs.Remove(key);
+        var shapes = GetComponentsInChildren<Collider>();
+        foreach (var monster in Monster.All.ToArray())
+        {
+            if (monster == null || !monster.IsSpawned || monster.NetworkManager != NetworkManager) continue;
+            foreach (var enemy in monster.GetComponentsInChildren<Collider>())
+            {
+                if (!enemy.enabled || enemy.isTrigger || !enemy.gameObject.activeInHierarchy) continue;
+                foreach (var player in shapes)
+                {
+                    if (!player.enabled || player.isTrigger || !player.gameObject.activeInHierarchy || player.attachedRigidbody != rb) continue;
+                    ulong key = ((ulong)(uint)player.GetInstanceID() << 32) | (uint)enemy.GetInstanceID();
+                    if (!airSlamCollisionPairs.TryGetValue(key, out var pair))
+                    {
+                        pair = new AirSlamCollisionPair { Player = player, Enemy = enemy,
+                            WasIgnored = Physics.GetIgnoreCollision(player, enemy) };
+                        airSlamCollisionPairs.Add(key, pair);
+                    }
+                    // Also reapply if disabling/re-enabling a collider reset Unity's ignore flag.
+                    if (!Physics.GetIgnoreCollision(player, enemy))
+                    {
+                        Physics.IgnoreCollision(player, enemy, true);
+                        pair.Changed = true;
+                    }
+                }
+            }
+        }
+    }
+
+    private void RestoreAirSlamEnemyCollisions()
+    {
+        foreach (var pair in airSlamCollisionPairs.Values)
+            if (pair.Changed && pair.Player != null && pair.Enemy != null)
+                Physics.IgnoreCollision(pair.Player, pair.Enemy, pair.WasIgnored);
+        airSlamCollisionPairs.Clear();
+        expiredAirSlamPairs.Clear();
     }
 
     public override void OnNetworkDespawn()
