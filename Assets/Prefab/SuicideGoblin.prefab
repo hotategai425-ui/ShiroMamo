@@ -18,7 +18,7 @@ GameObject:
   - component: {fileID: 1418800828273252162}
   - component: {fileID: 4396406628168800685}
   - component: {fileID: 1708465532259311146}
-  m_Layer: 0
+  m_Layer: 8
   m_Name: SuicideGoblin
   m_TagString: Untagged
   m_Icon: {fileID: 0}

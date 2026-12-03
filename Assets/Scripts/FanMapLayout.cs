@@ -46,6 +46,11 @@ public class FanMapLayout : MonoBehaviour
     // 単位区間のサンプルを幾何へ変換。端点・最大散布も同じ経路で検証できる。
     public bool TryGetSpawn(float footprintRadius, float bottomOffset, float scatter,
         float angleSample, float scatterSample, out Vector3 position)
+        => TryGetSpawnInArc(footprintRadius, bottomOffset, scatter, -openingAngle * 0.5f, openingAngle * 0.5f,
+            angleSample, scatterSample, out position);
+
+    public bool TryGetSpawnInArc(float footprintRadius, float bottomOffset, float scatter,
+        float minimumAngle, float maximumAngle, float angleSample, float scatterSample, out Vector3 position)
     {
         position = Origin;
         float clearance = Mathf.Max(0f, footprintRadius) + spawnPadding;
@@ -57,10 +62,18 @@ public class FanMapLayout : MonoBehaviour
         if (minimum <= clearance) return false;
         float safeHalfAngle = openingAngle * 0.5f - Mathf.Asin(Mathf.Clamp01(clearance / minimum)) * Mathf.Rad2Deg;
         if (safeHalfAngle <= 0f) return false;
-        float angle = Mathf.Lerp(-safeHalfAngle, safeHalfAngle, Mathf.Clamp01(angleSample)) * Mathf.Deg2Rad;
+        if (!IntersectSpawnArc(safeHalfAngle, minimumAngle, maximumAngle, out float low, out float high)) return false;
+        float angle = Mathf.Lerp(low, high, Mathf.Clamp01(angleSample)) * Mathf.Deg2Rad;
         float distance = maximum - band * Mathf.Clamp01(scatterSample);
         position = Origin + new Vector3(Mathf.Sin(angle) * distance, bottomOffset + 0.05f, Mathf.Cos(angle) * distance);
         return true;
+    }
+
+    internal static bool IntersectSpawnArc(float safeHalfAngle, float minimumAngle, float maximumAngle, out float low, out float high)
+    {
+        low = Mathf.Max(-safeHalfAngle, minimumAngle);
+        high = Mathf.Min(safeHalfAngle, maximumAngle);
+        return low < high;
     }
 
     public void Build()

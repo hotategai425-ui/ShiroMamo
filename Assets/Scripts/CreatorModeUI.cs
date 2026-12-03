@@ -54,7 +54,7 @@ public class CreatorModeUI : MonoBehaviour
             if (!mode.IsMenuOpen)
             {
                 if (mode.MonstersPaused)
-                    GUI.Label(new Rect(12f, Screen.height - 40f, 360f, 30f), "制作者モード：敵停止中（F2で操作）");
+                    GUI.Label(new Rect(12f, Screen.height - 40f, 360f, 30f), "制作者モード：時間停止中（F2で操作）");
                 return;
             }
             float width = Mathf.Min(560f, Screen.width - 20f);
@@ -71,10 +71,10 @@ public class CreatorModeUI : MonoBehaviour
             GUILayout.EndHorizontal();
             GUILayout.Label("F2 / Esc：閉じる。画面を開いている本人の操作だけ停止します。");
             GUILayout.Space(8f);
-            GUILayout.Label(mode.MonstersPaused ? "敵：停止中" : "敵：稼働中");
-            if (GUILayout.Button(mode.MonstersPaused ? "モンスターを再開" : "モンスターを停止"))
+            GUILayout.Label(mode.MonstersPaused ? "制作者の時間停止：ON" : "制作者の時間停止：OFF");
+            if (GUILayout.Button(mode.MonstersPaused ? "時間停止を解除" : "制作者の時間停止を開始"))
                 mode.SetMonstersPaused(!mode.MonstersPaused);
-            GUILayout.Label("停止対象：移動・攻撃・追加出現。プレイヤーの攻撃は可能です。ウェーブ時間は進みます。");
+            GUILayout.Label("敵行動・自爆・ウェーブ時間・出現を停止。解除で再開。選択待ちとは別で、この停止だけなら画面を閉じた後の移動・攻撃・技・CDは継続します。");
             GUILayout.Space(8f);
             GUILayout.Label($"チームの共有レベル：{mode.Player.Level}（上げた分の強化選択が出ます）");
             GUI.enabled = !mode.Player.IsDead;

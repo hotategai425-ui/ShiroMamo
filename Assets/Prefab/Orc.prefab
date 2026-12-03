@@ -16,7 +16,7 @@ GameObject:
   - component: {fileID: 4649720746240410}
   - component: {fileID: -1665520488276472402}
   - component: {fileID: -4971175789859576045}
-  m_Layer: 0
+  m_Layer: 8
   m_Name: Orc
   m_TagString: Untagged
   m_Icon: {fileID: 0}

@@ -2,6 +2,52 @@
 
 更新日 2026-12-03
 
+## 2026-12-03 敵システム保存時点
+
+ユーザーは行列改善を『よさげ』、5ウェーブで防衛成功（ソロ、持ち物126/Epic18/Lv15、体感負荷問題なし）、ウィッチの予告弾化を『いい感じ』と報告。群衆/5wave/弾の試遊結果として記録し、実60体の到達/FPS測定・Creator停止全条件・2PC/Relay/Buildの確認へ広げない。持ち物一覧は見づらく改善候補。全担当予約返却、ユーザー指示で自然ドロップと敵/波/予告弾更新をコミットpush。敵機能は共通Monster/Prefabに差分が重なり、まとめて完結更新として保存。
+
+## WITCH-SHOT-01 避けられる遠距離攻撃（実装・コンパイル済み、試遊待ち）
+
+基礎予約返却。今回Monster専用フック/Witch.prefab/DefaultNetworkPrefabs、新規WitchAttackController・WitchProjectile・専用弾Prefab各meta。表示担当WitchAttackVisual新規（基礎は未編集）。WitchDataは追加変更なく先行drop差分維持。0.8準備/開始方向固定/8m/s・半径.15・寿命3秒の可視弾、既存射程15/威力10×wave/受理開始5秒。準備中停止/knockback優先・時計継続、死亡Combat終了取消。壁床停止・敵/拾得物/弾無視、Player/砦へ1命中・盾反射は既存経路、発射元死亡後も弾存続。Creator/共有停止で準備・敵弾位置/寿命凍結、Player/CD不変。
+
+表示込み全C# Roslyn成功（Logs/witch-shot-roslyn.log）、実状態/接触優先.NET9確認（Logs/witch-shot-check.log）、Prefab/ID/登録静的確認（Logs/witch-shot-references.log）。司令塔は差分と保存値照合のみ。Unity IL/Spawn/飛翔・壁遮蔽/盾反射/source死亡/停止・途中参加/実予告・回避性/別PC・Relay/Build未確認。同版新試合で試遊。先行wave/群衆/drop差分保持、コミットpushなし。
+
+5wave防衛成功のユーザー報告：ソロで持ち物126/Epic18/Lv15、重さは問題なし、一覧視認性は要改善。遠距離攻撃を避けられず約3回死亡。Witchは射程15内の直TakeDamageだった。ユーザーが予告＋非追尾弾を承認し仮値溜め0.8秒/弾速8m/s/溜め開始時狙い固定/壁消滅/威力と攻撃間隔維持へ『してください』。
+
+基礎予約Monster.cs（専用敵攻撃フック）/MonsterDeta/Witch.asset（drop先行差分保持）/Prefab/Witch.prefab/DefaultNetworkPrefabs.asset、必要な新規Witch攻撃Controller・敵弾cs/meta/専用弾Prefab/meta。他敵/Player魔法/群衆/波/Creator停止/武器性能維持。最小案と予告同期APIを先に報告し確定範囲から実装。元の5秒攻撃間隔の数え方を維持、0.8秒は発射前予告。見える直進弾・Host命中一度/複数Collider重複防止/壁停止/味方敵無視・Player砦は既存対象方針維持。盾/反射/発射元死亡等の影響があれば報告。
+
+演出予約新規WitchAttackVisual.cs/meta（衝突名確認）で同期予告表示専用、基礎API実在後に接続。Prefab組込は基礎一括、演出はAI/通信/Prefab同時編集なし。HUD/資料は司令塔のみ。既存全未コミット差分保持。コンパイル＋局所確認まで、全回帰/Unity修復/大量画像なし。実弾回避・見やすさ・2PCは試遊へ。コミットpushなし。
+
+## WAVE-05-BURST 5ウェーブ・大量出現・Creator時間停止（実装・コンパイル済み、試遊待ち）
+
+基礎/UI予約返却。基礎変更WaveManager/MonsterSpawner/FanMapLayout/CreatorMode/gameplay.unity（wave/Spawnerのみ）、UI CreatorModeUI/HUD。Monster/Suicide追加変更なし、先行群衆/drop差分保持。5wave保存値と初期値整合、burst FIFO優先・通常込み1frame最大2生成、最大6配置試行/中心間隔max(.5,半対角和×.6)、失敗はframe打切り。敵数は同Manager/Spawn済/生存だけ。期限切れ/報酬待ちでもqueue破棄。Creator時計は共有選択とのunion停止区間を一度補正、Player/CD/TimeScale変更なし。停止中被弾/毒は従来維持。
+
+全C# Roslyn成功（Logs/five-wave-roslyn.log）、時計/queue/区間等.NET14確認（Logs/five-wave-check.log）、保存設定/破棄順等静的6確認（Logs/five-wave-settings-check.log）、UI文字式4条件成功（Logs/CodexWaveClockUIVerified.txt）。司令塔は差分/設定照合のみ。Unity IL/実出現/60体負荷/遊び/Creator停止中の攻撃・毒・技CD/停止重複/報酬4回と勝利通し/再戦/RPC・途中参加/別PC・Relay/Buildは未確認。調整先GameSystemsのWaveManager/MonsterSpawner Inspector。コミットpushなし。
+
+行列改善はユーザー『よさげ』、続いて5wave実装を明示承認。Combat120/Collect60、最終Collect後勝利、非最終報酬4回。通常間隔[3,2.8,2.5,2.2,2]、burst各[5,8,12,16,20]を各2回、上限[30,40,50,60,60]。wave開始に時刻[30,50]/[70,90]抽選、外周120度中のランダム40度区間をイベントごと固定し待機保持。burst優先別queue・1frame最大2体、通常は上限時見送り。戦闘終了で未発生/未生成破棄、wave/再戦初期化。W1-3倍率維持、W4-5はW3と同倍率。敵種類条件/重み不変。
+
+Creator敵停止はwave残秒/敵行動・自爆/通常・burst時計/queueを凍結する専用停止に拡張。Time.timeScaleやTeamProgression全体停止に混ぜずPlayer移動/攻撃/技/CDを維持。既存停止中被弾/毒等は原則維持、干渉があれば報告。全体停止と重複した区間を二重に加算しない時計管理、開始時点/停止解除をOwner含む全端末へ同期。Creator画面を開いている本人の入力抑止は既存どおり。
+
+基礎予約WaveManager.cs/MonsterSpawner.cs/FanMapLayout.cs/CreatorMode.cs/Scenes/gameplay.unityのwave・Spawner設定だけ、必要ならMonster.cs/SuicideGoblinController.csの専用停止整合最小箇所と新小型状態cs/meta。先に時計・queue・配置・数え方の最小設計とAPIを報告。群衆/ドロップ先行差分保持、レイヤー/Prefab/敵Data/武器/Statsの性能変更なし。UI予約CreatorModeUI.csの時間停止説明とHUD.csの5wave/専用停止表示最小（TotalWaves既対応なら確認のみ）、実API確認後開始。全回帰/大量乱数/Unity修復/画像なし、コンパイル＋局所確認、実60体負荷/遊び/2PC未確認として返す。コミットpushなし。
+
+## ENEMY-CROWD-01 敵の行列改善第1段階（実装・コンパイル済み、試遊待ち）
+
+基礎全予約返却。変更Monster.cs/SuicideGoblinController.cs/TagManager.asset/DynamicsManager.asset/4敵Prefabのみ、新規なし。Enemy8×Enemy8だけOFF、4敵物理rootをlayer8、他衝突維持。Host移動中0.1秒の近隣横補正（強さ.35/余白.5m/0.5補間）、元speed維持・Collider水平半対角cache・ID安定分散。固定16hit非割当環境castで壁側回避抑制、攻撃/自爆準備/knockback優先。ノックバックSweep敵除外、攻撃queryはEnemyを含む。40体上限・性能・対象・ドロップ不変。
+
+Roslyn全C#成功（Logs/enemy-crowd-roslyn.log）、実操舵ヘルパー.NET7確認（Logs/crowd-check.log）、matrix1bit/4Prefab layerだけ変更照合（Logs/enemy-crowd-settings-check.log）。司令塔は差分照合のみ。Unity物理/40体壁際の震え・重なり/Player砦接触/自爆/急降下/通信/Build未確認、ユーザー試遊へ。既存ドロップ・文書差分保持、コミットpushなし。
+
+ユーザーが調査後に実装承認。Enemy専用レイヤーを追加しEnemy同士だけ物理衝突無効、敵×Player/砦/壁/床維持。4種へ適用、Host移動中だけ弱い分散/横回避、0.1秒更新を初期値とし完全分離は強制しない。攻撃停止/自爆準備/ノックバックを優先、ノックバックSweepも敵除外。近接/魔法/範囲とハンマー急降下互換を保持。現最大40/3ウェーブ/性能/対象選択/ドロップ不変、5ウェーブ・大量出現は未実装。
+
+基礎予約Monster.cs/SuicideGoblinController.cs、ProjectSettings/TagManager.asset・DynamicsManager.asset、Assets/Prefab/Goblin.prefab・Orc.prefab・Witch.prefab・SuicideGoblin.prefab。追加の小さな群衆ヘルパーcs/metaが必要なら事前報告。Prefab/レイヤーを同担当に一括しUI/演出へ編集依頼なし。4敵ドロップ表と文書の先行差分保持。キャッシュ/非割当の近隣計算、同Manager生存敵のみ。新規レイヤーが攻撃クエリへ含まれることを照合。最小コンパイル/局所確認、PackageCache修復/全回帰/画像なし。実群衆40体/壁際/ノックバック/自爆/急降下はユーザー試遊。コミットpushなし。
+
+## TWOHAND-DROP-01 両手武器の自然ドロップ（設定済み・試遊待ち）
+
+基礎4資産予約返却。Goblin/Orc/Witch/SuicideGoblinのdropTableだけ変更、全Assetsの有効表はこの4件。GUID/シーン参照/重み合計32/itemDropChance不変を静的確認成功（Logs/twohand-drop-config.log）、表以外不変。司令塔は差分照合のみ。資産設定だけのためコンパイル/Unity実行追加なし、実頻度/生成拾得/交換/通信/Buildは未確認。コミットpushなし。
+
+ユーザーが種類重み案へ『行きましょう』。既存順序（装備ドロップ有無→武器種類→個体レア度）を維持し、剣10/本10/盾10/ハンマー1/大剣1、両手各3.125%・合計6.25%（武器が落ちた場合）。両手Epic限定、片手C/R/E抽選は維持。既存敵のitemDropChance/EXP/数/ウェーブ不変。Epic全体の出現割合が増えることは説明済み。重みは敵データInspectorで調整可。
+
+基礎予約：Assets/MonsterDeta/Goblin.asset、Orc.asset、Witch.asset、Assets/Resources/Monsters/SuicideGoblin.assetのdropTableだけ。全敵資産/実シーン参照を先に照合し、別の有効dropTableがあれば追加予約相談。コード/シーン/Prefab/UI/性能/文書変更なし。敵データにResources専用定義の参照を追加、登録index/Creator/生成保証を維持。自爆時報酬なし等の既存仕様不変。コンパイル不要な資産変更はGUID/重み/参照の最小照合のみ、全回帰/画像/Unity環境復旧なし。完了報告後ユーザー試遊、コミットpushなし。
+
 ## 2026-12-03 保存時点
 
 ユーザーはEpic限定/ハンマー6秒CDとリセットを『確認できました』、大剣通常を『いい感じ』、回転斬りを『確認できた』と試遊報告。各機能の試遊良好として記録し、別PC/Relay/Buildや全境界の確認へ広げない。全担当予約返却済み。ユーザー指示で範囲表示・両手Epic/CD・大剣通常/回転と共有文書をまとめてコミットpushする。共通ファイルに段階差分が重なるため完結した両手武器の更新として保存。自然ドロップは未追加、次回は抽選方式/割合の判断から。範囲輪郭そのものの視認性について独立した受入報告は未取得。

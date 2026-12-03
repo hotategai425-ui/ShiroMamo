@@ -67,6 +67,9 @@ public class CreatorMode : MonoBehaviour
     {
         if (!CanUse || Player.IsGamePaused) return false;
         MonstersPaused = paused;
+        var wave = WaveManager.Instance;
+        if (wave != null && wave.IsSpawned && wave.NetworkManager == Player.NetworkManager)
+            wave.SetCreatorClockPaused(paused);
         foreach (var monster in Monster.All)
             if (monster != null && monster.IsSpawned && monster.IsServer && monster.NetworkManager == Player.NetworkManager)
                 monster.SetCreatorPaused(paused);
@@ -128,6 +131,9 @@ public class CreatorMode : MonoBehaviour
         var current = Instance;
         if (current != null && current != this) return;
         MonstersPaused = false;
+        var wave = WaveManager.Instance;
+        if (wave != null && wave.IsSpawned && Player != null && wave.NetworkManager == Player.NetworkManager)
+            wave.SetCreatorClockPaused(false);
         IsMenuOpen = false;
         foreach (var monster in Monster.All)
             if (monster != null && monster.IsSpawned && monster.IsServer) monster.SetCreatorPaused(false);

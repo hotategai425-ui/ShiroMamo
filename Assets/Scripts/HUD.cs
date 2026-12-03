@@ -73,7 +73,8 @@ public class HUD : MonoBehaviour
             if (timerText)
             {
                 int t = Mathf.Max(0, Mathf.CeilToInt(wm.TimeRemaining));
-                timerText.text = wm.Phase == GamePhase.Lobby ? "" : $"残り {t / 60:00}:{t % 60:00}";
+                timerText.text = wm.Phase == GamePhase.Lobby ? "" : $"残り {t / 60:00}:{t % 60:00}" +
+                    WaveClockPauseLabel(wm.IsLevelUpPaused, wm.IsCreatorClockPaused);
             }
             if (resultText)
             {
@@ -615,6 +616,9 @@ public class HUD : MonoBehaviour
             Destroy(japaneseTmpFont);
         }
     }
+
+    private static string WaveClockPauseLabel(bool choicePaused, bool creatorPaused) => choicePaused
+        ? "\n選択待ちで停止中" : creatorPaused ? "\n制作者停止中" : "";
 
     private static string PhaseLabel(GamePhase phase)
     {

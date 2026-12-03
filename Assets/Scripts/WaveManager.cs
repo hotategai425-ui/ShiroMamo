@@ -6,7 +6,7 @@ using UnityEngine.SceneManagement;
 public enum GamePhase { Lobby, Combat, Collect, Victory, Defeat }
 
 // ウェーブ進行(ホストが管理し、全員に同期)
-// ロビー → [戦闘2分 → 回収1分] × 3ウェーブ → クリア
+// ロビー → [戦闘2分 → 回収1分] × 5ウェーブ → クリア
 // GameSystems オブジェクトに NetworkObject と一緒に付ける
 public class WaveManager : NetworkBehaviour
 {
@@ -16,6 +16,8 @@ public class WaveManager : NetworkBehaviour
     public class WaveSetting
     {
         [Tooltip("モンスターの出現間隔(秒)")] public float spawnInterval = 3f;
+        [Min(1)] public int maxAlive = 40;
+        [Min(0)] public int burstCount = 5;
         public float hpMultiplier = 1f;
         public float damageMultiplier = 1f;
         public float speedMultiplier = 1f;
@@ -28,9 +30,11 @@ public class WaveManager : NetworkBehaviour
 
     [SerializeField] private WaveSetting[] waves =
     {
-        new WaveSetting { spawnInterval = 3.0f, hpMultiplier = 1.0f, damageMultiplier = 1.0f, speedMultiplier = 1.0f, expMultiplier = 1.0f, dropRateMultiplier = 1.0f },
-        new WaveSetting { spawnInterval = 2.5f, hpMultiplier = 1.6f, damageMultiplier = 1.4f, speedMultiplier = 1.1f, expMultiplier = 1.3f, dropRateMultiplier = 1.2f },
-        new WaveSetting { spawnInterval = 2.0f, hpMultiplier = 2.5f, damageMultiplier = 2.0f, speedMultiplier = 1.2f, expMultiplier = 1.6f, dropRateMultiplier = 1.4f },
+        new WaveSetting { spawnInterval = 3.0f, maxAlive = 30, burstCount = 5, hpMultiplier = 1.0f, damageMultiplier = 1.0f, speedMultiplier = 1.0f, expMultiplier = 1.0f, dropRateMultiplier = 1.0f },
+        new WaveSetting { spawnInterval = 2.8f, maxAlive = 40, burstCount = 8, hpMultiplier = 1.6f, damageMultiplier = 1.4f, speedMultiplier = 1.1f, expMultiplier = 1.3f, dropRateMultiplier = 1.2f },
+        new WaveSetting { spawnInterval = 2.5f, maxAlive = 50, burstCount = 12, hpMultiplier = 2.5f, damageMultiplier = 2.0f, speedMultiplier = 1.2f, expMultiplier = 1.6f, dropRateMultiplier = 1.4f },
+        new WaveSetting { spawnInterval = 2.2f, maxAlive = 60, burstCount = 16, hpMultiplier = 2.5f, damageMultiplier = 2.0f, speedMultiplier = 1.2f, expMultiplier = 1.6f, dropRateMultiplier = 1.4f },
+        new WaveSetting { spawnInterval = 2.0f, maxAlive = 60, burstCount = 20, hpMultiplier = 2.5f, damageMultiplier = 2.0f, speedMultiplier = 1.2f, expMultiplier = 1.6f, dropRateMultiplier = 1.4f },
     };
 
     // ---- 同期される値(書き込めるのはホストだけ) ----
@@ -39,8 +43,14 @@ public class WaveManager : NetworkBehaviour
     // フェーズ終了時刻(サーバー時刻)。毎フレーム同期せず、各自が残り時間を計算する
     private NetworkVariable<double> phaseEndTime = new NetworkVariable<double>(0.0);
     private NetworkVariable<double> levelUpPauseStartedAt = new NetworkVariable<double>(-1.0);
+    private NetworkVariable<bool> creatorClockPaused = new(false);
+    private NetworkVariable<double> clockPauseStartedAt = new(-1.0);
     // Compatibility name: the clock is paused for either shared choice reason.
     public bool IsLevelUpPaused => levelUpPauseStartedAt.Value >= 0;
+    public bool IsCreatorClockPaused => creatorClockPaused.Value;
+    public bool IsWaveClockPaused => clockPauseStartedAt.Value >= 0;
+    public float CombatElapsed => Phase == GamePhase.Combat ? Mathf.Max(0f, combatDuration - TimeRemaining) : 0f;
+    public bool IsCombatTimeComplete => Phase != GamePhase.Combat || awaitingWaveReward || TimeRemaining <= 0f;
     private bool awaitingWaveReward;
 
     public int CurrentWave => wave.Value;
@@ -55,7 +65,7 @@ public class WaveManager : NetworkBehaviour
         {
             if (!IsSpawned) return 0f;
             if (Phase != GamePhase.Combat && Phase != GamePhase.Collect) return 0f;
-            double now = IsLevelUpPaused ? levelUpPauseStartedAt.Value : NetworkManager.ServerTime.Time;
+            double now = IsWaveClockPaused ? clockPauseStartedAt.Value : NetworkManager.ServerTime.Time;
             return Mathf.Max(0f, (float)(phaseEndTime.Value - now));
         }
     }
@@ -78,8 +88,8 @@ public class WaveManager : NetworkBehaviour
 
     private void Update()
     {
-        if (!IsServer || !IsSpawned || IsLevelUpPaused) return;
-
+        if (!IsServer || !IsSpawned) return;
+        SetCreatorClockPaused(CreatorMode.AreMonstersPaused(NetworkManager));
         if (Phase == GamePhase.Lobby) return;
 
         if (IsFinished)
@@ -92,7 +102,8 @@ public class WaveManager : NetworkBehaviour
             return;
         }
 
-        if (NetworkManager.ServerTime.Time >= phaseEndTime.Value) NextPhase();
+        if (IsWaveClockPaused) return;
+        if (!awaitingWaveReward && NetworkManager.ServerTime.Time >= phaseEndTime.Value) NextPhase();
     }
 
     private void NextPhase()
@@ -124,13 +135,30 @@ public class WaveManager : NetworkBehaviour
     {
         if (!IsServer || !IsSpawned || paused == IsLevelUpPaused) return;
         double now = NetworkManager.ServerTime.Time;
-        if (paused) levelUpPauseStartedAt.Value = now;
-        else
-        {
-            if (Phase == GamePhase.Combat || Phase == GamePhase.Collect)
-                phaseEndTime.Value += now - levelUpPauseStartedAt.Value;
-            levelUpPauseStartedAt.Value = -1;
-        }
+        levelUpPauseStartedAt.Value = paused ? now : -1;
+        RefreshClockPause(now);
+    }
+
+    public void SetCreatorClockPaused(bool paused)
+    {
+        if (!IsServer || !IsSpawned || paused == IsCreatorClockPaused) return;
+        creatorClockPaused.Value = paused;
+        RefreshClockPause(NetworkManager.ServerTime.Time);
+    }
+
+    private void RefreshClockPause(double now)
+    {
+        double start = clockPauseStartedAt.Value, end = phaseEndTime.Value;
+        UpdateClockPause(IsLevelUpPaused || IsCreatorClockPaused, now, ref start, ref end);
+        phaseEndTime.Value = end;
+        clockPauseStartedAt.Value = start;
+    }
+
+    // One union interval, so overlapping choice/Creator pauses are compensated exactly once.
+    internal static void UpdateClockPause(bool paused, double now, ref double start, ref double end)
+    {
+        if (paused && start < 0) start = now;
+        else if (!paused && start >= 0) { end += Math.Max(0, now - start); start = -1; }
     }
 
     internal void CompleteWaveRewardSelection()
@@ -151,6 +179,8 @@ public class WaveManager : NetworkBehaviour
     {
         phase.Value = next;
         double now = NetworkManager.ServerTime.Time;
+        // A new phase begins with a full duration even if the Creator pause spans the transition.
+        clockPauseStartedAt.Value = IsLevelUpPaused || IsCreatorClockPaused ? now : -1;
 
         switch (next)
         {

@@ -1,6 +1,24 @@
 # ShiroMamo 現行技術仕様
 
-更新日 2026-12-03 / 版 0.51
+更新日 2026-12-03 / 版 0.52
+
+## WITCH-SHOT-01 ウィッチ弾攻撃（実装・試遊待ち）
+
+WitchAttackControllerのある敵だけ直TakeDamageを専用攻撃へ。既存target/射程15/威力10×wave/攻撃受理から5秒を維持、予告0.8秒で開始時方向固定。準備中停止・knockback優先で時計継続、死亡/Combat終了取消。WitchProjectileは上.6mの発射位置から8m/s/半径.15/寿命3秒、Host Overlap/SphereCastと最短接触で壁床消滅・敵/拾得物/他弾除外、最初の生存Player/砦1回。Player.TakeDamage(raw,source)経由で盾反射、発射元死亡後の弾も存続。Creator/共有停止で準備/弾位置/寿命凍結。専用NetworkPrefab登録、同版新試合。WitchAttackVisualへ同期Preparing/Direction/Remaining/Durationを渡す。コンパイル/数値・参照確認のみ成功、実動作/通信未確認。
+
+## WAVE-05-BURST 現行5ウェーブと集中出現（実装・試遊待ち）
+
+5wave、Combat120/Collect60、最終回収終了勝利・非最終報酬4回。通常間隔[3,2.8,2.5,2.2,2]、各wave2回burst数[5,8,12,16,20]、上限[30,40,50,60,60]。W1-3倍率は従来、W4-5はW3同値。敵重み/開始wave不変。開始時[30,50]/[70,90]秒と外周40度区間を各event抽選固定、安全弧との交差内へ配置。burst FIFO優先・通常込み最大2体/frame、通常期限は見送り繰越なし。6配置試行と最小中心間隔max(.5,半対角和×.6)、失敗時はframe終了。期限切れ/報酬待ち/敗北/切替/Disableで待機と未発生破棄、同Manager/Spawn済/生存を数える。
+
+WaveManager.IsCreatorClockPaused/IsWaveClockPaused/TimeRemainingは同期状態。IsLevelUpPausedは共有選択だけ。CombatElapsed/IsCombatTimeCompleteをSpawnerが使用。Creator停止は敵行動・自爆/波時計/通常・burst生成を凍結、union時計補正で共有停止との二重計上なし。Player操作/技/CD/Time.timeScaleを変更せず、毒・被弾も既存どおり。Creatorメニュー本人抑止は維持。HUDは停止理由を表示。全C#コンパイルと局所数値/保存値確認のみ成功、実Unity/負荷/通信未確認。
+
+## ENEMY-CROWD-01 行列改善（実装・試遊待ち）
+
+4敵Prefab物理rootをEnemy8にしmatrix(8,8)だけOFF。Player/砦/壁床との衝突を維持。MonsterのHost移動中に同Manager生存敵の近隣分散を0.1秒更新、crowdStrength=.35/ExtraRange=.5m/UpdateInterval=.1。水平Collider寸法cacheとID安定横方向を使い速度上限不変、完全分離は強制しない。非割当環境castで壁側操舵を抑制。Suicide砦追跡も同じ操舵を使用、攻撃/準備/knockback分岐優先。MoveKnockback Sweepは敵だけ除外。近接/魔法/範囲検索はEnemy対象維持、ハンマー急降下の個別衝突処理維持。通常C#コンパイル/数値・設定確認のみ成功、Unity物理/実群衆/通信は未確認。3ウェーブ・最大40・性能/出現設定は不変。
+
+## TWOHAND-DROP-01 自然ドロップ（設定済み・試遊待ち）
+
+Goblin/Orc/Witch/SuicideGoblinのdropTableは剣10/本10/盾10/ハンマー1/大剣1（合計32）。武器drop成立時は片手各31.25%、両手各3.125%・合計6.25%。敵のitemDropChanceはGoblin/SuicideGoblin.15、Orc/Witch.5を維持。抽選はdrop有無→種類→個体レア度、両手Epic限定/片手既存C/R/E維持、自爆Despawn報酬なし。重みは4敵資産Inspectorで調整。GUID/保存値のみ確認、実抽選/拾得/通信は試遊待ち。
 
 ## GREATSWORD-02 回転斬り（実装・試遊待ち）
 
@@ -142,12 +160,12 @@ PC版の制作・UIの基準はFull HD（1920×1080・16:9）。ユーザーの�
 
 ## 2. 1試合の進行
 
-現行実装は `Lobby → Combat → Collect` を3ウェーブ繰り返し、最後の回収時間の終了で`Victory`になる。砦HPが0になると`Defeat`になる。
+現行実装は `Lobby → Combat → Collect` を5ウェーブ繰り返し、最後の回収時間の終了で`Victory`になる。砦HPが0になると`Defeat`になる。
 
 - ホストがRelay部屋を作り、参加コードを相手に伝える。
 - 相手はコードを入力して参加する。上限はホストを含め2人。ホスト1人でも開始できる。
 - ホストがStart Gameを押すと第1ウェーブの戦闘が始まる。
-- 各戦闘は120秒、各回収は60秒。通算の進行時間は敗北しなければ約9分。
+- 各戦闘は120秒、各回収は60秒。停止を除く進行時間は約15分。
 - 回収開始時に残存する敵はドロップを出さずに消える。
 - 経験値と装備のドロップは戦闘中と回収中に取得できる。
 - 次ウェーブの戦闘開始時に敵由来の拾い残しが消える。プレイヤーが落とした武器は残る。
@@ -159,10 +177,12 @@ PC版の制作・UIの基準はFull HD（1920×1080・16:9）。ユーザーの�
 | Wave | 出現間隔・秒 | HP倍率 | 攻撃倍率 | 速度倍率 | 経験値倍率 | 装備ドロップ率倍率 |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | 3 | 1 | 1 | 1 | 1 | 1 |
-| 2 | 2.5 | 1.6 | 1.4 | 1.1 | 1.3 | 1.2 |
-| 3 | 2 | 2.5 | 2 | 1.2 | 1.6 | 1.4 |
+| 2 | 2.8 | 1.6 | 1.4 | 1.1 | 1.3 | 1.2 |
+| 3 | 2.5 | 2.5 | 2 | 1.2 | 1.6 | 1.4 |
+| 4 | 2.2 | 2.5 | 2 | 1.2 | 1.6 | 1.4 |
+| 5 | 2 | 2.5 | 2 | 1.2 | 1.6 | 1.4 |
 
-現行gameplayはFanMapLayoutの外周連続角度抽選を使用し、旧4地点参照は空。同時に存在できる敵の上限は40。人数に応じた敵数やHPの補正は現行コードにない。
+通常はFanMapLayout外周全体、大量出現は固定40度区間。上限はwave順30/40/50/60/60。人数別の敵数/HP補正はない。
 
 ## 3. 操作と攻撃
 

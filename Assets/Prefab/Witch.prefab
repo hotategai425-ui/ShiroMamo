@@ -16,7 +16,9 @@ GameObject:
   - component: {fileID: 8779868131103293099}
   - component: {fileID: -792535417745749066}
   - component: {fileID: 4070358111667275783}
-  m_Layer: 0
+  - component: {fileID: 109908331}
+  - component: {fileID: 109908332}
+  m_Layer: 8
   m_Name: Witch
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -149,8 +151,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: d5a57f767e5e46a458fc5d3c628d0cbb, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   GlobalObjectIdHash: 2484824470
   InScenePlacedSourceGlobalObjectIdHash: 0
   m_InScenePlacedDisabledByDefault: 0
@@ -176,8 +178,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: f5af790ebfdecab47a2e4ae30ec5f302, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   ShowTopMostFoldoutHeaderGroup: 1
 --- !u!114 &4070358111667275783
 MonoBehaviour:
@@ -189,8 +191,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: e96cb6065543e43c4a752faaa1468eb1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   ShowTopMostFoldoutHeaderGroup: 1
   NetworkTransformExpanded: 0
   AutoOwnerAuthorityTickOffset: 1
@@ -225,3 +227,34 @@ MonoBehaviour:
   SwitchTransformSpaceWhenParented: 0
   Interpolate: 1
   SlerpPosition: 0
+--- !u!114 &109908331
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5460734708785882254}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0b5d4f7867287a814e83dc11d37a4569, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  windupSeconds: 0.8
+  projectileSpeed: 8
+  projectileLifetime: 3
+  muzzleHeight: 0.6
+  projectilePrefab: {fileID: 4901875289376559608, guid: db8d4b1142d2372d8102a891a934e897, type: 3}
+--- !u!114 &109908332
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5460734708785882254}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 67b7bd488a5b403a90695732cf7f8b13, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  preparationColor: {r: 1, g: 0.7, b: 1, a: 1}
+  initialBlend: 0.45

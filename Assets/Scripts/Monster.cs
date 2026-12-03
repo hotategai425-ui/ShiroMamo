@@ -15,6 +15,7 @@ public class Monster : NetworkBehaviour
     private MonsterData data;
     private Rigidbody rb;
     private SuicideGoblinController suicideGoblin;
+    private WitchAttackController witchAttack;
     private float hp;
     private float damage;
     private float speed;
@@ -31,11 +32,19 @@ public class Monster : NetworkBehaviour
     private float knockbackRemaining;
     private float knockbackMultiplier = 1f;
     private Color pendingTint = new Color(0f, 0f, 0f, 0f);
+    [Header("弱い群衆操舵（移動中のみ）")]
+    [SerializeField, Range(0f, 0.5f)] private float crowdStrength = 0.35f;
+    [SerializeField, Min(0f)] private float crowdExtraRange = 0.5f;
+    [SerializeField, Min(0.02f)] private float crowdUpdateInterval = 0.1f;
+    private float crowdRadius = 0.5f;
+    private float nextCrowdUpdate, crowdLateral;
+    private readonly RaycastHit[] crowdWallHits = new RaycastHit[16];
 
     private void Awake()
     {
         rb = GetComponent<Rigidbody>();
         suicideGoblin = GetComponent<SuicideGoblinController>();
+        witchAttack = GetComponent<WitchAttackController>();
         rb.constraints = RigidbodyConstraints.FreezeRotation;
     }
 
@@ -60,6 +69,7 @@ public class Monster : NetworkBehaviour
     {
         if (IsServer)
         {
+            CacheCrowdDimensions();
             tint.Value = pendingTint;
             SetCreatorPaused(CreatorMode.AreMonstersPaused(NetworkManager));
         }
@@ -95,6 +105,8 @@ public class Monster : NetworkBehaviour
     {
         if (!IsServer || !IsSpawned || data == null || dead) return;
         if (creatorPaused) return;
+        // Witch's five-second interval starts at acceptance, including its telegraph/knockback time.
+        if (witchAttack != null) attackTimer -= Time.fixedDeltaTime;
 
         if (knockbackRemaining > 0f && data.knockbackSpeed > 0f && data.knockbackDuration > 0f)
         {
@@ -102,6 +114,11 @@ public class Monster : NetworkBehaviour
             return;
         }
         knockbackRemaining = 0f;
+        if (witchAttack != null && witchAttack.IsPreparing)
+        {
+            rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
+            return;
+        }
 
         if (suicideGoblin != null)
         {
@@ -144,7 +161,7 @@ public class Monster : NetworkBehaviour
         if (dist > data.attackRange)
         {
             // 移動
-            Vector3 dir = to.normalized;
+            Vector3 dir = GetCrowdMoveDirection(to.normalized);
             rb.linearVelocity = new Vector3(dir.x * speed, vel.y, dir.z * speed);
             if (dir.sqrMagnitude > 0.001f)
                 transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(dir), 10f * Time.fixedDeltaTime);
@@ -153,11 +170,13 @@ public class Monster : NetworkBehaviour
         {
             // 攻撃
             rb.linearVelocity = new Vector3(0f, vel.y, 0f);
-            attackTimer -= Time.fixedDeltaTime;
+            if (witchAttack == null) attackTimer -= Time.fixedDeltaTime;
             if (attackTimer <= 0f)
             {
                 attackTimer = data.attackInterval;
-                if (targetPlayer != null) targetPlayer.TakeDamage(damage, this);
+                if (witchAttack != null)
+                    witchAttack.BeginAttack(targetPlayer != null ? targetPos + Vector3.up * 0.4f : targetPos, damage);
+                else if (targetPlayer != null) targetPlayer.TakeDamage(damage, this);
                 else Fortress.Instance.TakeDamage(damage);
             }
         }
@@ -254,6 +273,7 @@ public class Monster : NetworkBehaviour
         var hits = rb.SweepTestAll(knockbackDirection, distance + 0.05f, QueryTriggerInteraction.Ignore);
         foreach (var hit in hits)
         {
+            if (hit.collider.GetComponentInParent<Monster>() != null) continue;
             // 床への平行な接触は除き、壁や砦など進路を遮る面で止める。
             if (Vector3.Dot(knockbackDirection, hit.normal) < -0.01f)
                 distance = Mathf.Min(distance, Mathf.Max(0f, hit.distance - 0.05f));
@@ -294,5 +314,102 @@ public class Monster : NetworkBehaviour
     {
         v.y = 0f;
         return v;
+    }
+
+    private void CacheCrowdDimensions()
+    {
+        // Once per spawn, after ServerInit applied the actual root scale. No per-tick component arrays.
+        crowdRadius = 0.1f;
+        foreach (var shape in GetComponentsInChildren<Collider>())
+        {
+            if (!shape.enabled || shape.isTrigger || shape.attachedRigidbody != rb) continue;
+            float radius;
+            if (shape is BoxCollider box)
+            {
+                Vector3 scaled = Vector3.Scale(box.size, box.transform.lossyScale) * 0.5f;
+                radius = new Vector2(scaled.x, scaled.z).magnitude
+                    + Flat(box.transform.TransformPoint(box.center) - transform.position).magnitude;
+            }
+            else
+            {
+                Bounds bounds = shape.bounds;
+                radius = new Vector2(bounds.extents.x, bounds.extents.z).magnitude
+                    + Flat(bounds.center - transform.position).magnitude;
+            }
+            crowdRadius = Mathf.Max(crowdRadius, radius);
+        }
+        nextCrowdUpdate = 0f;
+        crowdLateral = 0f;
+    }
+
+    // Shared by ordinary enemies and the fortress-only suicide enemy. Call only while AI is moving.
+    internal Vector3 GetCrowdMoveDirection(Vector3 desired)
+    {
+        if (!IsServer || !IsAlive || desired.sqrMagnitude < 0.001f) return desired;
+        desired = Flat(desired).normalized;
+        Vector3 right = new Vector3(desired.z, 0f, -desired.x);
+        if (Time.fixedTime >= nextCrowdUpdate)
+        {
+            nextCrowdUpdate = Time.fixedTime + Mathf.Max(0.02f, crowdUpdateInterval);
+            float lateral = 0f;
+            Vector3 position = transform.position;
+            for (int i = 0; i < All.Count; i++)
+            {
+                var other = All[i];
+                if (other == null || other == this || !other.IsAlive || other.NetworkManager != NetworkManager) continue;
+                Vector3 away = Flat(position - other.transform.position);
+                if (Mathf.Abs(position.y - other.transform.position.y) > crowdRadius + other.crowdRadius) continue;
+                float range = crowdRadius + other.crowdRadius + Mathf.Max(0f, crowdExtraRange);
+                float distance = away.magnitude;
+                if (distance >= range) continue;
+                float weight = 1f - distance / range;
+                if (distance < 0.001f) away = CrowdOverlapDirection(NetworkObjectId, other.NetworkObjectId);
+                else away /= distance;
+                float side = Vector3.Dot(away, right);
+                if (distance < 0.001f && Mathf.Abs(side) < 0.25f)
+                    side = NetworkObjectId < other.NetworkObjectId ? 0.5f : -0.5f;
+                // A centered blocker gets a stable side rather than a frame-dependent near-zero sign.
+                if (Mathf.Abs(side) < 0.25f && Vector3.Dot(-away, desired) > 0f)
+                    side = (NetworkObjectId & 1UL) == 0 ? 0.5f : -0.5f;
+                lateral += side * weight;
+            }
+            float target = Mathf.Clamp(lateral, -1f, 1f) * Mathf.Clamp(crowdStrength, 0f, 0.5f);
+            float smoothed = Mathf.Lerp(crowdLateral, target, 0.5f);
+            Vector3 candidate = CrowdSteeringDirection(desired, smoothed);
+            if (CrowdEnvironmentBlocked(candidate))
+            {
+                // Try the opposite small sidestep; if both meet walls, retain forward movement.
+                smoothed = CrowdEnvironmentBlocked(CrowdSteeringDirection(desired, -smoothed)) ? 0f : -smoothed;
+            }
+            crowdLateral = smoothed;
+        }
+        return CrowdSteeringDirection(desired, crowdLateral);
+    }
+
+    internal static Vector3 CrowdSteeringDirection(Vector3 desired, float lateral)
+        => (desired + new Vector3(desired.z, 0f, -desired.x) * Mathf.Clamp(lateral, -0.5f, 0.5f)).normalized;
+
+    internal static Vector3 CrowdOverlapDirection(ulong self, ulong other)
+    {
+        // Pair-symmetric hash: exactly overlapping enemies choose opposite, stable world directions.
+        ulong low = self < other ? self : other, high = self < other ? other : self;
+        uint hash = unchecked((uint)(low * 73856093UL ^ high * 19349663UL));
+        float angle = (hash % 1024) * (Mathf.PI * 2f / 1024f);
+        Vector3 direction = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
+        return self < other ? direction : -direction;
+    }
+
+    private bool CrowdEnvironmentBlocked(Vector3 direction)
+    {
+        int count = Physics.SphereCastNonAlloc(rb.worldCenterOfMass, 0.15f, direction, crowdWallHits,
+            crowdRadius + 0.5f, Physics.AllLayers, QueryTriggerInteraction.Ignore);
+        if (count == crowdWallHits.Length) return true;
+        for (int i = 0; i < count; i++)
+        {
+            var hit = crowdWallHits[i];
+            if (hit.collider.GetComponentInParent<Monster>() != null || hit.collider.GetComponentInParent<PlayerStats>() != null) continue;
+            if (Vector3.Dot(direction, hit.normal) < -0.01f) return true;
+        }
+        return false;
     }
 }

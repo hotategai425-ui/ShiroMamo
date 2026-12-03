@@ -16,7 +16,7 @@ GameObject:
   - component: {fileID: -5004563247418070788}
   - component: {fileID: 1005416133684003246}
   - component: {fileID: 3730257527915985707}
-  m_Layer: 0
+  m_Layer: 8
   m_Name: Goblin
   m_TagString: Untagged
   m_Icon: {fileID: 0}

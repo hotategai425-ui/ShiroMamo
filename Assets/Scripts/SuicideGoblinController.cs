@@ -85,7 +85,7 @@ public sealed class SuicideGoblinController : NetworkBehaviour
             preparation.Value = new PreparationState { Preparing = true, Remaining = duration, Duration = duration };
             return;
         }
-        Vector3 direction = to.normalized;
+        Vector3 direction = monster.GetCrowdMoveDirection(to.normalized);
         body.linearVelocity = new Vector3(direction.x * speed, velocity.y, direction.z * speed);
         if (direction.sqrMagnitude > 0.001f)
             transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(direction), 10f * Time.fixedDeltaTime);
