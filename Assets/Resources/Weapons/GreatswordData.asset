@@ -1,0 +1,56 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: acf33280e6c5a1d41806e1d6899c04ff, type: 3}
+  m_Name: GreatswordData
+  m_EditorClassIdentifier: 
+  displayName: "\u5927\u5263\uFF08\u8A66\u4F5C\uFF09"
+  slot: 0
+  rarity: 2
+  pickupVisualPrefab: {fileID: 3342264638143983543, guid: f1be081f66fd9f8314c8e0de6cc8dd0d, type: 3}
+  attackType: 0
+  handedness: 1
+  secondaryAction: 2
+  secondaryActionCooldown: 15
+  spinDuration: 5
+  spinRange: 3
+  spinHeightTolerance: 1.5
+  spinHitInterval: 0.3
+  spinDamageMultiplier: 0.3
+  spinRotationDegreesPerSecond: 360
+  slamRange: 5
+  slamAngle: 90
+  slamHeightTolerance: 1.5
+  slamDamageMultiplier: 2
+  slamInterval: 1.5
+  slamWindup: 0.3
+  slamKnockbackMultiplier: 2
+  airSlamWindup: 0.3
+  airSlamFallSpeed: 25
+  airSlamHorizontalFactor: 0.25
+  projectilePrefab: {fileID: 0}
+  projectileSpeed: 20
+  projectileLifetime: 2
+  bladeBase: {x: 0, y: 0.3, z: 0}
+  bladeTip: {x: 0, y: 2.1, z: 0}
+  bladeRadius: 0.09
+  swingDuration: 0.5
+  normalAttackIntervalOverride: 0.8
+  meleeScale: 0.55
+  heldPositionOffset: {x: 0, y: 0, z: 0}
+  shieldThrustDistance: 0.65
+  attackMultiplier: 2
+  damageReductionRate: 0
+  maxHpBonus: 0
+  weaponRarityRolls: []
+  innateSkill: 0
+  commonSkillCandidates: 
+  salvageExp: 5

@@ -46,6 +46,8 @@ public partial class PlayerAttack : NetworkBehaviour
     private void Update()
     {
         if (IsSpawned && IsServer) TickGroundSlam();
+        if (IsSpawned && IsServer) TickSpinAttack();
+        if (IsOwner && localSpinPending && spinAttack.Value.AttackId >= localSpinId) localSpinPending = false;
         if (IsOwner && localSlamPending && groundSlam.Value.AttackId >= localSlamId) localSlamPending = false;
         if (!IsSpawned || !IsOwner || !CanAttack() || stats.Equipment.IsControlBlocked) return;
 
@@ -63,6 +65,7 @@ public partial class PlayerAttack : NetworkBehaviour
     public bool RequestAttack(bool leftHand, Vector3 aim)
     {
         if (!IsSpawned || !IsOwner) return false;
+        if (!leftHand && HasSpinAttack) return BeginSpinAttack() != 0;
         if (!leftHand && stats.Equipment.HasGroundSlam) return BeginAttack(false, aim) != 0;
         ItemData weapon = stats.Equipment.GetWeapon(leftHand);
         bool melee = weapon != null && weapon.IsMeleeAttack;
@@ -77,6 +80,8 @@ public partial class PlayerAttack : NetworkBehaviour
     // 追跡入力はこの戻り値を使ってSubmitMeleePoseへ姿勢を送れる。
     public int BeginAttack(bool leftHand, Vector3 aim)
     {
+        if (!leftHand && HasSpinAttack) return BeginSpinAttack();
+        if (IsSpinAttackActive || localSpinPending) return 0;
         if (!leftHand && stats.Equipment.HasGroundSlam) return BeginGroundSlam(aim);
         if (stats.Equipment.UsesTwoHandedWeapon && (groundSlam.Value.Active || localSlamPending)) return 0;
         if (!stats.Equipment.IsAttackHandEnabled(leftHand)) return 0;
@@ -88,7 +93,7 @@ public partial class PlayerAttack : NetworkBehaviour
         double now = Time.timeAsDouble;
         ref double next = ref (leftHand ? ref localNextLeftAttack : ref localNextRightAttack);
         if (now < next) return 0;
-        next = now + stats.GetAttackInterval(attackInterval, weapon);
+        next = now + stats.GetAttackInterval(weapon != null ? weapon.GetNormalAttackInterval(attackInterval) : attackInterval, weapon);
         if (leftHand && stats.Equipment.UsesTwoHandedWeapon) localPrimaryEndsAt = now + stats.GetSwingDuration(weapon);
         int id = ++nextAttackId;
         AttackRpc(leftHand, aim, id);
@@ -98,6 +103,7 @@ public partial class PlayerAttack : NetworkBehaviour
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
     private void AttackRpc(bool leftHand, Vector3 aim, int attackId)
     {
+        if (IsSpinAttackActive) return;
         if (!stats.Equipment.IsAttackHandEnabled(leftHand)) return;
         if (stats.Equipment.UsesTwoHandedWeapon && groundSlam.Value.Active) return;
         if (!CanAttack()) return;
@@ -119,7 +125,7 @@ public partial class PlayerAttack : NetworkBehaviour
 
         bool melee = weapon != null && !projectile;
         lastAccepted = attackId;
-        nextAttack = now + stats.GetAttackInterval(attackInterval, weapon);
+        nextAttack = now + stats.GetAttackInterval(weapon != null ? weapon.GetNormalAttackInterval(attackInterval) : attackInterval, weapon);
         if (projectile)
         {
             // 球を壁の向こうに出さないよう、プレイヤーの横から発射する。
@@ -191,6 +197,7 @@ public partial class PlayerAttack : NetworkBehaviour
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
     private void MeleePoseRpc(bool leftHand, int attackId, Vector3 position, Quaternion rotation, float progress)
     {
+        if (IsSpinAttackActive) return;
         if (!CanAttack()) return;
         SwingState swing = leftHand ? leftSwing : rightSwing;
         if (swing.Weapon == null || swing.Id != attackId || Time.timeAsDouble > swing.ExpiresAt) return;

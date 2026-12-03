@@ -136,6 +136,7 @@ public class PlayerEquipment : NetworkBehaviour
         if (state.Equals(hands.Value)) return;
         GetComponent<PlayerAttack>()?.CancelEquipmentAttacks();
         hands.Value = state;
+        GetComponent<PlayerAttack>()?.ResetSecondaryActionCooldown();
         GetComponent<PlayerStats>().ClampHp();
     }
 
@@ -168,7 +169,9 @@ public class PlayerEquipment : NetworkBehaviour
         var state = hands.Value;
         if (state.LeftInstanceId == instanceId) state.LeftInstanceId = 0;
         if (state.RightInstanceId == instanceId) state.RightInstanceId = 0;
+        bool equipmentChanged = !state.Equals(hands.Value);
         hands.Value = state;
+        if (equipmentChanged) GetComponent<PlayerAttack>()?.ResetSecondaryActionCooldown();
         weapons.RemoveAt(index);
         stats.ClampHp();
     }
@@ -203,6 +206,7 @@ public class PlayerEquipment : NetworkBehaviour
                 else if (equipLeft) state.LeftInstanceId = instance.InstanceId;
                 else state.RightInstanceId = instance.InstanceId;
                 hands.Value = state;
+                GetComponent<PlayerAttack>()?.ResetSecondaryActionCooldown();
                 stats.ClampHp();
                 stats.Notify($"Equipped ({(equipLeft ? "Left" : "Right")}): {instance.Rarity} {item.displayName}");
                 return;

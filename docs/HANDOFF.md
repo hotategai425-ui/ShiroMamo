@@ -1,8 +1,58 @@
 # ShiroMamo 引き継ぎ
 
-更新日 2026-12-02
+更新日 2026-12-03
 
-## HAMMER-VIS-01 叩きつけ範囲の仮表示（承認・着手）
+## 2026-12-03 保存時点
+
+ユーザーはEpic限定/ハンマー6秒CDとリセットを『確認できました』、大剣通常を『いい感じ』、回転斬りを『確認できた』と試遊報告。各機能の試遊良好として記録し、別PC/Relay/Buildや全境界の確認へ広げない。全担当予約返却済み。ユーザー指示で範囲表示・両手Epic/CD・大剣通常/回転と共有文書をまとめてコミットpushする。共通ファイルに段階差分が重なるため完結した両手武器の更新として保存。自然ドロップは未追加、次回は抽選方式/割合の判断から。範囲輪郭そのものの視認性について独立した受入報告は未取得。
+
+## GREATSWORD-02 回転斬り（実装・コンパイル済み、試遊待ち）
+
+全担当予約返却済み。基礎変更ItemData/GreatswordData/PlayerAttack/PlayerAttack.HammerSlam、新規PlayerAttack.Spin.cs/meta。演出WeaponBlade、UI HUD。初hit即時、5秒/水平3m/360度/高さ差1.5/壁遮蔽、現在速度で.3÷倍率(.02下限)。開始保存基準×.3・tick一括会心再抽選/同tick各敵1回、ノックバック0/パッシブなし。移動/jump/multijump/dash維持、左右攻撃禁止。死亡/持替/戦闘終了取消、停止凍結、15秒CD（速度非連動）と既承認リセット。
+
+CurrentSpinAttackは個体/攻撃ID/残秒/期間/循環位相/速度/基準威力/射程/基準間隔を同期。発動中公開値は保存snapshot優先。武器だけHost位相で回転、360deg/s・刃寝かせ80度は仮表示値、終了時復元。HUD回転斬り＋共通CD。全C# Roslyn成功（Logs/greatsword-spin-roslyn.log）、実ヘルパー.NET11確認（Logs/spin-check.log）、UIコンパイル分岐（Logs/CodexSpinUIVerified.txt）、演出コンパイル/復元コード照合。Unity IL/実発動・命中・遮蔽・会心/停止復帰/RPC/見え方/別PC・Relay/Build未確認。同版新試合で試遊。司令塔は設定/差分照合のみ、コミットpushなし。
+
+残る提案へのユーザー『続けて』で実装続行承認。dash可を維持し上記以外の追加提案を採用。基礎予約ItemData.cs/GreatswordData.asset/PlayerAttack.cs/PlayerAttack.HammerSlam.cs（共通CD条件のみ）/新規PlayerAttack.Spin.cs/meta。PlayerController変更なし。演出担当WeaponBlade.cs、UI担当HUD.csを別予約し実API照合後に開始。共通CDリセットとハンマー/範囲表示を維持。表示の基本回転速度は調整用値として提案可、性能へ影響させない。コンパイル/局所確認のみ、コミットpushなし。
+
+大剣通常はユーザー『いい感じ』。回転斬りへ『進めましょう』。決定済み3m/360度/5秒/発動開始CD15秒・速度短縮なし/基本hit.3秒/通常30%/ノックバックなしを維持。ユーザーが追加変更『ダッシュはできていいよ』、回転中dash可、移動/ジャンプ/多段も可。PlayerControllerのdash禁止変更は行わない。
+
+確認中：回転中左/右再発動無効、死亡持替戦闘終了中断/任意cancelなし、開始直後初hit、現在速度で.3÷倍率(.02下限)・速度変化逐次反映、基準威力開始保存/会心hitごと、壁遮蔽/高さ差1.5、停止凍結、今回はパッシブ連動なし。基礎は編集前調査を完了し残る承認と予約確定待ち。共通CDをHasSecondaryActionへ拡張し新Spin partial、表示は別担当のWeaponBlade予定。実装/コミットpushなし。
+
+## GREATSWORD-01 大剣の装備・通常攻撃（実装・コンパイル済み、試遊待ち）
+
+基礎/UI予約返却済み。変更ItemData/PlayerAttack/ItemDatabase、新規GreatswordData.asset/meta・GreatswordVisual.prefab/meta。UIはHUD非ハンマー2H右未実装案内1行。既存片手剣FBX/Prefab/Dataは無変更。専用wrapperで元剣1.5倍、握り補正も拡大、刃元.3/先2.1/半径.09、装備scale.55。2H/Epic/倍率2/HP0/パッシブなし、間隔override.8/振り.5、右None。登録はHammer後の末尾、Creatorで『大剣（試作）』Epicから取得、自然ドロップなし。
+
+付属Roslyn全C#成功（Logs/greatsword-roslyn.log）、実間隔関数.NET6確認と参照/設定/3m内計算11確認成功（Logs/greatsword-config-check.log）。UIもRoslynと分岐レビュー成功（Logs/CodexGreatswordUIVerified.txt）。Unity import/実モデル/生成・入力・命中・Netcode IL/RPC/別PC・Relay/Buildは未確認。司令塔は設定/差分照合のみ、実試遊へ返す。回転斬りは未実装、コミットpushなし。
+
+仮性能表にユーザーが『それで行きましょう』と承認。モデル約1.5倍/攻撃倍率2.0/基本間隔0.8秒/振り0.5秒/既存3m内で刃へ整合、Epic/TwoHanded/HP0/パッシブなし/Creator専用、右技なし。間隔・振りに既存攻撃速度補正。基礎予約確定：ItemData.cs、PlayerAttack.cs、ItemDatabase.cs、新規Resources/Weapons/GreatswordData.asset/meta、buki/GreatswordVisual.prefab/meta。通常間隔override未指定は既存PlayerAttack値へfallbackし他武器/素手不変。元剣/Equipment/ItemInstance/Monster/シーン編集なし。HUDは別担当で大剣右未実装案内の最小分離のみ。
+
+ユーザーがEpic/CDを『確認できました』、続く大剣のモデル/装備/左通常の段階へ『開始してください』。回転斬りは次段。基礎へまず最小接続案/必要予約の調査を依頼。原本片手剣FBX/Prefab/Dataを変更せず専用表示Prefab/武器データで追加。既存indexと両手装備を保持。モデルの担当は基礎に一括予定、演出担当と並行編集しない。
+
+ユーザー確認中の仮値：片手剣比約1.5倍/倍率2.0/基本間隔0.8秒/振り0.5秒/既存3m検証内、HP0・パッシブなし・Creator専用。承認前に確定しない。既存Epic/CD/範囲表示の未コミット差分を保持。HUDの右技案内をハンマーと分離する必要は別担当へ調整。コミットpushなし。
+
+## TWOHAND-02 Epic限定化・ハンマー右技CD（実装・コンパイル済み、試遊待ち）
+
+基礎/UI予約返却済み。変更ItemData/ItemInstance/ItemDatabase/PlayerAttack.HammerSlam/HammerData.asset/PlayerEquipment/HUD。全2Hの新規生成はEpicのみ、Creator C/R指定拒否、Epic設定なしは固定性能でEpic。旧Common個体は書換えず、新規試合から。ハンマー倍率1.5/HP0/パッシブなし維持、自然ドロップ/大剣は今回対象外。
+
+専用secondaryActionCooldown=6、攻撃速度非連動、Host開始受理時からscaled時計で計測。装備中だけHost管理しOwnerへ個体ID/残秒同期。hands実変更/死亡でリセット、受渡・新試合も初期0、保管品Dropだけでは返却しない。単なる技中断では返却なし。API Duration/Remaining/Ready、GroundSlamInterval互換名は専用CDの意味。HUDは『あとx.x秒/CD完了』を右技案内へ追加。
+
+Roslyn全C#コンパイルと.NET14確認成功報告（Logs/twohand-epic-cooldown-roslyn.log、twohand-epic-cooldown-check.log）、UIコンパイル/0・6・1.25秒書式確認成功（Logs/CodexSecondaryCooldownUIVerified.txt）。生成抽選/リセットフック/速度非参照は一部コード照合。Unity IL/実生成・CD・停止・各リセット/RPC遅延/実表示/別PC・Relay/Buildは未確認。司令塔は保存値と差分照合のみ、追加試験なし。ユーザー試遊へ返却、コミットpushなし。
+
+基礎追加予約：PlayerEquipment.csの装備要求/装備中Drop/拾得自動装備でhands実変更時だけCDリセットする最小フック。保管品だけ落としても装備中CDはリセットしない。同フレームの持替往復も扱う。死亡は既存Host更新で検出、PlayerStats変更なし。個体レジストリは不採用。
+
+ユーザー追加決定：持ち替えでCDリセット、続いて『全部リセットされていい』により死亡・落とす/再取得・相棒への受渡・再戦でもリセット。個体単位CDの持越し案は採用しない。装備中のCDだけ管理する最小構成を推奨。全体停止はリセットではなく時間を凍結する既存方針で整理。装備解除を伴わない技中断時のCD返却はこの決定だけで拡張しない。
+
+ユーザーが両手Epic限定化と右技共通整理へ『それで行きましょう』。ハンマーCD6秒・攻撃速度短縮なし・Host発動開始時から計測を承認。通常攻撃/叩きつけ威力・移動/射程/パッシブを変更せず、片手Epicも維持。大剣と自然ドロップは次段。個体CDの持替/死亡/受渡/停止/再戦の処理はユーザーに提案確認中、未確定。
+
+基礎予約ItemData.cs/ItemInstance.cs/ItemDatabase.cs/PlayerAttack.HammerSlam.cs/HammerData.asset、必要な専用CD管理cs/meta。先に最小契約/生成保証/共通CDとライフサイクル案を報告。ItemInstance通信形式や既存IDを不用意に変更しない。共通CDは通常間隔/攻撃速度から分離。HUD編集はUI担当のみ、API実在後に着手。未決定のEpic性能/パッシブ候補は現試作値を維持し追加しない。既存範囲通知差分保持、担当予約返却済み。コンパイル＋最小確認のみ、Unity環境修復/全回帰/画像なし、コミットpushなし。
+
+## HAMMER-VIS-01 叩きつけ範囲の仮表示（実装・コンパイル済み、試遊待ち）
+
+通知接続完了・基礎予約返却。PlayerAttack.HammerSlam.csの共通Resolveで判定と同じ原点/保存方向/射程/角度をServer専用Everyone RPCへ渡す。受信PlayerAttackごとに攻撃ID重複を拒否してShowを1回、NVからの再生なし。表示は新規SlamRangeVisual.cs/meta、橙色輪郭/0.25秒/幅0.06m/床上0.025m/弧32分割、現在の平坦床へ描画。実射程に表示上限なし。
+
+表示込み全C# Roslynコンパイル成功報告（Logs/hammer-range-notify-roslyn.log）、実重複ガード.NET6確認成功（Logs/hammer-range-notify-check.log）。司令塔は差分照合のみで追加試験なし。Unity IL処理/実RPC/本人と相棒の実表示/視認性/別PC・Relay/配布Buildのシェーダ取得は未確認。幾何範囲の目安であり壁や高さによる個別命中可否を表さない。コミットpushなし。
+
+2026-12-03ユーザー再開指示。Show実APIと基礎待機状態を照合し、PlayerAttack.HammerSlam.csのみの通知接続を基礎へ依頼。現表示は原点XZを使用しFanMapLayout.GroundHeightへ投影する平坦床実装のため、基礎で重複の床探索を追加しない。大剣/Epic限定/CD再設計は未承認の計画として対象外。コミットpushなし。
 
 2026-12-02保存時点：表示担当の新規SlamRangeVisual.cs/metaは作成済み・予約返却、Show(Vector3 origin, Vector3 direction, float range, float angle)で受取。単体Roslynと形状数値確認のみ、基礎への攻撃発動接続はまだ未実施。今回ユーザーのコミットpush指示ではこの未接続2ファイルを除外し、未コミットで保持。再開時は実APIを照合し基礎へ通知接続を指示する。大剣/Epic限定化は調査提案のみ、実装未承認。
 

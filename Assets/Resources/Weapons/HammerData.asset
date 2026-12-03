@@ -14,11 +14,12 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   displayName: "\u30C7\u30AB\u30CF\u30F3\u30DE\u30FC\uFF08\u8A66\u4F5C\uFF09"
   slot: 0
-  rarity: 0
+  rarity: 2
   pickupVisualPrefab: {fileID: 3342264638143983543, guid: 7137875f252aa0d4d9dffd8f46427de3, type: 3}
   attackType: 0
   handedness: 1
   secondaryAction: 1
+  secondaryActionCooldown: 6
   slamRange: 5
   slamAngle: 90
   slamHeightTolerance: 1.5

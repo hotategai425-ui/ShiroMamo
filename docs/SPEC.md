@@ -1,6 +1,26 @@
 # ShiroMamo 現行技術仕様
 
-更新日 2026-12-01 / 版 0.50
+更新日 2026-12-03 / 版 0.51
+
+## GREATSWORD-02 回転斬り（実装・試遊待ち）
+
+WeaponSecondaryAction.Spin=2、HasSecondaryActionで共通CD。大剣右は初hit即時・5秒固定・発動開始CD15秒/速度非連動。中心水平3m/360度/高さ差1.5/壁遮蔽、同tick同敵1回。開始保存通常基準×.3、tick一括会心再抽選、ノックバック0/パッシブなし。現在速度で.3÷倍率・最短.02、進行率更新で大量catchupなし。左右攻撃禁止、移動/jump/multijump/dash維持。死亡/実装備変更/戦闘終了取消、任意cancelなし。全体停止で持続/CD凍結、既承認CDリセット維持。
+
+新PlayerAttack.Spin.cs、公開HasSpinAttack/HasSecondaryAction/IsSpinAttackActive/CanStartSpinAttack、SpinDuration/Range/DamagePreview/HitIntervalは発動中snapshot優先。CurrentSpinAttackは個体/攻撃ID/残秒/期間/循環位相/速度/BaseDamage/Range/BaseHitInterval。WeaponBladeは同期位相で武器のみ回転し終了復元。HUDは回転斬りと共通CD。GreatswordDataのspin*で設定、表示速度360deg/sはダメージ非影響の仮値。コンパイル/数値確認のみ成功、Unity/RPC未確認。
+
+## GREATSWORD-01 大剣通常攻撃（実装・試遊待ち）
+
+Resources/Weapons/GreatswordData.assetとbuki/GreatswordVisual.prefabを追加、元剣資産不変。元剣モデル1.5倍、刃元Y.3/先Y2.1/半径.09・装備scale.55、Host3m検証維持。TwoHanded/Epic/倍率2/HP0/パッシブなし、swingDuration.5/normalAttackIntervalOverride.8、既存攻撃速度補正。ItemData.GetNormalAttackInterval(fallback)はoverride無指定/不正なら従来値、Owner/Host両方へ適用。登録はHammer後の末尾・重複拒否。Creator専用、secondaryAction=Noneで右無効、回転斬り未実装。HUDは固有スキル未実装と案内。コンパイル/参照・計算確認のみ成功、Unity実動作未確認。
+
+## TWOHAND-02 両手Epic限定・固有技CD（実装・試遊待ち）
+
+ItemData.IsEpicOnlyWeapon/AllowsGeneratedRarityで2H新規生成をEpic限定。ItemInstance.Createの抽選はEpic設定のみ、なければ定義固定性能でEpic。非Epic overrideとCreator非Epic指定拒否。1H C/R/E維持、既存個体は書換えない。HammerDataはEpic、倍率1.5/HP0/パッシブなし。
+
+右技CDはsecondaryActionCooldown=6秒、通常攻撃間隔/slamIntervalとは別で攻撃速度非連動。Host受理時からscaled時計、全体停止中凍結。装備中状態とOwner専用個体ID/残秒snapshotで管理。実装備変更/死亡/落下再取得/受渡/新試合でリセット。単なる技中断や保管品Dropでは返却しない。PlayerAttack.SecondaryActionCooldownDuration/SecondaryActionCooldownRemaining/IsSecondaryActionReady、Host専用ResetSecondaryActionCooldown公開。GroundSlamInterval互換名は専用CDを返す。HUDは残秒/CD完了を表示。アクティブはsecondaryAction、個体パッシブとは分離。Unity実生成・物理/通信は未確認、HANDOFF参照。
+
+## HAMMER-VIS-01 攻撃範囲の仮輪郭（2026-12-03実装・試遊待ち）
+
+Hostの叩きつけ確定後、攻撃ID/原点/保存方向/実射程/保存角度をEveryone単発RPCへ送信。発信元PlayerAttackごとのIDで重複拒否しSlamRangeVisual.Showへ入力。地上/空中共通、取消・途中参加で過去表示なし。原点XZをFanMapLayout.GroundHeightへ投影、橙色/0.25秒/線幅0.06m/床上0.025mの扇輪郭。弧32分割、表示射程上限なし。Colliderなし・判定/性能変更なし。遮蔽/高さを考慮した実命中敵の可視化ではない。Roslynコンパイルとガード数値確認のみ成功、実画面/通信/Buildシェーダ取得は未確認。
 
 ## HAMMER-03 空中叩きつけ（実装済み・Unity実行未確認）
 

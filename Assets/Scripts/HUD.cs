@@ -530,15 +530,24 @@ public class HUD : MonoBehaviour
 
     private static string WeaponLabel(PlayerStats player, bool leftHand)
     {
+        if (!leftHand)
+        {
+            var spinAttack = player.GetComponent<PlayerAttack>();
+            if (spinAttack != null && spinAttack.HasSpinAttack)
+                return "右クリック：回転斬り\n" + SecondaryActionCooldownLabel(spinAttack.SecondaryActionCooldownRemaining);
+        }
         if (!leftHand && player.Equipment.HasGroundSlam)
         {
             var attack = player.GetComponent<PlayerAttack>();
-            return attack != null && attack.HasAirSlam
+            string label = attack != null && attack.HasAirSlam
                 ? "右クリック：叩きつけ\n地上・空中に対応"
                 : "右クリック：地上叩きつけ\n空中は未実装";
+            return attack != null && attack.HasGroundSlam
+                ? label + " ／ " + SecondaryActionCooldownLabel(attack.SecondaryActionCooldownRemaining)
+                : label;
         }
         if (player.Equipment.UsesTwoHandedWeapon && !player.Equipment.IsAttackHandEnabled(leftHand))
-            return "右クリック：叩きつけ（未実装）";
+            return "右クリック：固有スキル（未実装）";
         var instance = player.Equipment.GetWeaponInstance(leftHand);
         var definition = instance.Definition;
         string input = leftHand ? "左クリック" : "右クリック";
@@ -552,6 +561,9 @@ public class HUD : MonoBehaviour
     }
 
     private static string ItemName(ItemData item) => LocalizeWords(item.displayName);
+
+    private static string SecondaryActionCooldownLabel(float remaining) => remaining > 0f
+        ? $"あと{remaining:0.0}秒" : "CD完了";
 
     private static string EquippedHandLabel(ulong instanceId, ulong leftId, ulong rightId) => instanceId == 0 ? ""
         : instanceId == leftId && instanceId == rightId ? "両手"

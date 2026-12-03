@@ -25,6 +25,7 @@ public class WeaponBlade : MonoBehaviour
     private bool seenSlamFired;
     private bool slamPoseShown;
     private float slamImpactUntil;
+    private bool spinPoseShown;
 
     public void Initialize(PlayerEquipment owner, bool left, ItemData item)
     {
@@ -74,7 +75,13 @@ public class WeaponBlade : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (equipment == null || !equipment.IsSpawned) return;
+        if (equipment == null || !equipment.IsSpawned)
+        {
+            ClearSpinPose();
+            return;
+        }
+
+        if (ShowSpinAttack()) return;
         if (ShowGroundSlam()) return;
         if (!equipment.IsOwner)
         {
@@ -160,7 +167,40 @@ public class WeaponBlade : MonoBehaviour
         return true;
     }
 
-    private void OnDisable() => CancelSwing();
+    private bool ShowSpinAttack()
+    {
+        if (leftHand && weapon.HasSpinAttack && attack.IsSpinAttackActive)
+        {
+            var state = attack.CurrentSpinAttack;
+            var equipped = equipment.TwoHandedWeaponInstance;
+            if (equipped.Definition == weapon && equipped.InstanceId == state.InstanceId)
+            {
+                swinging = false;
+                remotePoseActive = false;
+                Quaternion turn = Quaternion.AngleAxis(state.RotationDegrees, Vector3.up);
+                transform.localPosition = turn * restPosition;
+                transform.localRotation = turn * Quaternion.Euler(80f, 0f, 0f);
+                spinPoseShown = true;
+                return true;
+            }
+        }
+
+        ClearSpinPose();
+        return false;
+    }
+
+    private void ClearSpinPose()
+    {
+        if (!spinPoseShown) return;
+        spinPoseShown = false;
+        RestorePose();
+    }
+
+    private void OnDisable()
+    {
+        ClearSpinPose();
+        CancelSwing();
+    }
 
     private void CancelSwing()
     {

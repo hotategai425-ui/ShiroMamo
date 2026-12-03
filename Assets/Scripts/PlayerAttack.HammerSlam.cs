@@ -27,6 +27,15 @@ public struct GroundSlamState : INetworkSerializable, IEquatable<GroundSlamState
         && FallSpeed.Equals(other.FallSpeed) && HorizontalFactor.Equals(other.HorizontalFactor);
 }
 
+public struct SecondaryActionCooldownState : INetworkSerializable, IEquatable<SecondaryActionCooldownState>
+{
+    public ulong InstanceId;
+    public float Remaining;
+    public void NetworkSerialize<T>(BufferSerializer<T> serializer) where T : IReaderWriter
+    { serializer.SerializeValue(ref InstanceId); serializer.SerializeValue(ref Remaining); }
+    public bool Equals(SecondaryActionCooldownState other) => InstanceId == other.InstanceId && Remaining.Equals(other.Remaining);
+}
+
 public partial class PlayerAttack
 {
     private NetworkVariable<GroundSlamState> groundSlam = new();
@@ -38,6 +47,10 @@ public partial class PlayerAttack
     private WeaponSkillLoadout slamSkills;
     private float savedSlamRange, savedSlamAngle, savedSlamHeight, savedSlamKnockback;
     private bool airLandingReported;
+    private int lastSlamRangeVisualId;
+    private NetworkVariable<SecondaryActionCooldownState> secondaryCooldown = new(default, NetworkVariableReadPermission.Owner);
+    private double secondaryReadyAt;
+    private ulong secondaryEquippedId;
 
     public GroundSlamState CurrentGroundSlam => groundSlam.Value;
     public bool HasGroundSlam => stats != null && stats.Equipment.HasGroundSlam;
@@ -46,26 +59,37 @@ public partial class PlayerAttack
     public float GroundSlamDamagePreview => HasGroundSlam ? stats.GetAttack(true) * stats.Equipment.TwoHandedWeaponInstance.Definition.slamDamageMultiplier : 0f;
     public float GroundSlamRange => HasGroundSlam ? stats.Equipment.TwoHandedWeaponInstance.Definition.slamRange : 0f;
     public float GroundSlamAngle => HasGroundSlam ? stats.Equipment.TwoHandedWeaponInstance.Definition.slamAngle : 0f;
-    public float GroundSlamInterval => HasGroundSlam ? stats.GetAttackInterval(stats.Equipment.TwoHandedWeaponInstance.Definition.slamInterval,
-        stats.Equipment.TwoHandedWeaponInstance.Definition) : 0f;
+    public float SecondaryActionCooldownDuration => HasSecondaryAction ? stats.Equipment.TwoHandedWeaponInstance.Definition.secondaryActionCooldown : 0f;
+    public float SecondaryActionCooldownRemaining
+    {
+        get
+        {
+            if (!IsSpawned || !HasSecondaryAction || stats.IsDead) return 0f;
+            if (IsServer) RefreshSecondaryActionCooldown();
+            var state = secondaryCooldown.Value;
+            return state.InstanceId == stats.Equipment.TwoHandedWeaponInstance.InstanceId ? state.Remaining : 0f;
+        }
+    }
+    public bool IsSecondaryActionReady => IsSpawned && HasSecondaryAction && !stats.IsDead && SecondaryActionCooldownRemaining <= 0f;
+    // Compatibility: this now reports the dedicated speed-independent CD, not the old slam interval.
+    public float GroundSlamInterval => SecondaryActionCooldownDuration;
     public bool CanStartGroundSlam => IsSpawned && IsOwner && HasGroundSlam && CanAttack() && !stats.Equipment.IsControlBlocked
         && !groundSlam.Value.Active && !localSlamPending
-        && Time.timeAsDouble >= localPrimaryEndsAt && Time.timeAsDouble >= localNextRightAttack
-        && (!IsServer || Time.timeAsDouble >= nextRightAttack && (leftSwing.Weapon == null || Time.timeAsDouble >= leftSwing.MotionEndsAt));
+        && Time.timeAsDouble >= localPrimaryEndsAt && IsSecondaryActionReady
+        && (!IsServer || leftSwing.Weapon == null || Time.timeAsDouble >= leftSwing.MotionEndsAt);
 
     private bool IsStandingForSlam() => GetComponent<PlayerController3D>() is PlayerController3D movement && movement.IsGroundedForAttack;
     private static bool PositiveFinite(float value) => value > 0f && !float.IsInfinity(value);
 
     private int BeginGroundSlam(Vector3 aim)
     {
-        if (!IsOwner || !CanStartGroundSlam || Time.timeAsDouble < localPrimaryEndsAt || Time.timeAsDouble < localNextRightAttack) return 0;
+        if (!IsOwner || !CanStartGroundSlam || Time.timeAsDouble < localPrimaryEndsAt) return 0;
         aim.y = 0f;
         if (!PositiveFinite(aim.sqrMagnitude)) return 0;
         bool airborne = !IsStandingForSlam();
         if (airborne && !GetComponent<PlayerController3D>().TryGetSlamStartHeight(out _)) return 0;
         localSlamId = ++nextAttackId;
         localSlamPending = true;
-        localNextRightAttack = Time.timeAsDouble + GroundSlamInterval;
         BeginGroundSlamRpc(localSlamId, stats.Equipment.TwoHandedWeaponInstance.InstanceId, aim.normalized, airborne);
         return localSlamId;
     }
@@ -73,9 +97,10 @@ public partial class PlayerAttack
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
     private void BeginGroundSlamRpc(int attackId, ulong instanceId, Vector3 aim, bool airborne)
     {
+        RefreshSecondaryActionCooldown();
         if (!CanAttack() || !HasGroundSlam || groundSlam.Value.Active || (airborne ? IsStandingForSlam() : !IsStandingForSlam())
             || stats.Equipment.TwoHandedWeaponInstance.InstanceId != instanceId || attackId <= lastAcceptedRightAttackId
-            || attackId <= 0 || Time.timeAsDouble < nextRightAttack
+            || attackId <= 0 || SecondaryActionCooldownRemaining > 0f
             || leftSwing.Weapon != null && Time.timeAsDouble < leftSwing.MotionEndsAt)
         { GroundSlamRejectedRpc(attackId); return; }
         var weapon = stats.Equipment.TwoHandedWeaponInstance.Definition;
@@ -86,7 +111,7 @@ public partial class PlayerAttack
         { GroundSlamRejectedRpc(attackId); return; }
         aim.y = 0f;
         if (!PositiveFinite(aim.sqrMagnitude) || !PositiveFinite(weapon.slamRange) || !PositiveFinite(weapon.slamWindup)
-            || !PositiveFinite(weapon.slamInterval) || !PositiveFinite(weapon.slamDamageMultiplier)
+            || !PositiveFinite(weapon.secondaryActionCooldown) || !PositiveFinite(weapon.slamDamageMultiplier)
             || !(weapon.slamAngle >= 0f && weapon.slamAngle <= 360f)
             || !(weapon.slamHeightTolerance >= 0f) || float.IsInfinity(weapon.slamHeightTolerance)
             || !(weapon.slamKnockbackMultiplier >= 0f) || float.IsInfinity(weapon.slamKnockbackMultiplier))
@@ -102,7 +127,8 @@ public partial class PlayerAttack
         leftSwing.Weapon = null; // Late primary pose packets must not strike during the slam.
         rightSwing.Weapon = null;
         lastAcceptedRightAttackId = attackId;
-        nextRightAttack = Time.timeAsDouble + GroundSlamInterval;
+        secondaryReadyAt = Time.timeAsDouble + SecondaryActionCooldownDuration;
+        RefreshSecondaryActionCooldown();
         airLandingReported = false;
         float duration = airborne ? weapon.airSlamWindup : weapon.slamWindup;
         groundSlam.Value = new GroundSlamState { Active = true, AttackId = attackId, InstanceId = instanceId,
@@ -115,7 +141,6 @@ public partial class PlayerAttack
     {
         if (localSlamId != attackId) return;
         localSlamPending = false;
-        localNextRightAttack = 0;
     }
 
     private void CancelGroundSlam(bool force = false)
@@ -131,6 +156,7 @@ public partial class PlayerAttack
 
     private void TickGroundSlam()
     {
+        RefreshSecondaryActionCooldown();
         var state = groundSlam.Value;
         if (!state.Active) return;
         var wave = WaveManager.Instance;
@@ -171,6 +197,27 @@ public partial class PlayerAttack
     internal static float SlamRangeForHeight(float baseRange, float height)
         => (float)Math.Min(float.MaxValue, (double)baseRange + height);
 
+    public void ResetSecondaryActionCooldown()
+    {
+        if (!IsSpawned || !IsServer) return;
+        CancelSpinAttack();
+        secondaryReadyAt = 0;
+        secondaryEquippedId = !stats.IsDead && HasSecondaryAction ? stats.Equipment.TwoHandedWeaponInstance.InstanceId : 0;
+        secondaryCooldown.Value = new SecondaryActionCooldownState { InstanceId = secondaryEquippedId };
+    }
+
+    private void RefreshSecondaryActionCooldown()
+    {
+        if (!IsSpawned || !IsServer) return;
+        ulong id = !stats.IsDead && HasSecondaryAction ? stats.Equipment.TwoHandedWeaponInstance.InstanceId : 0;
+        if (id != secondaryEquippedId || stats.IsDead) ResetSecondaryActionCooldown();
+        float remaining = SecondaryCooldownRemainingAt(secondaryReadyAt, Time.timeAsDouble);
+        var state = new SecondaryActionCooldownState { InstanceId = id, Remaining = remaining };
+        if (!state.Equals(secondaryCooldown.Value)) secondaryCooldown.Value = state;
+    }
+
+    internal static float SecondaryCooldownRemainingAt(double readyAt, double now) => (float)Math.Max(0, readyAt - now);
+
     internal static GroundSlamState AdvanceSlamPreparation(GroundSlamState state, float elapsed)
     {
         if (!state.Active || state.Diving) return state;
@@ -184,12 +231,15 @@ public partial class PlayerAttack
     private void ResolveGroundSlam(Vector3 direction)
     {
         Vector3 origin = transform.position;
+        int attackId = groundSlam.Value.AttackId;
+        float range = savedSlamRange;
+        float angle = savedSlamAngle;
         var seen = new HashSet<ulong>();
         foreach (var enemy in Monster.All.ToArray())
         {
             if (enemy == null || !enemy.IsAlive || !enemy.IsServer || enemy.NetworkManager != NetworkManager || !seen.Add(enemy.NetworkObjectId)) continue;
             Vector3 delta = enemy.transform.position - origin;
-            if (!IsInsideGroundSlam(origin, direction, enemy.transform.position, savedSlamRange, savedSlamAngle, savedSlamHeight)) continue;
+            if (!IsInsideGroundSlam(origin, direction, enemy.transform.position, range, angle, savedSlamHeight)) continue;
             delta.y = 0f;
             Vector3 eye = origin + Vector3.up * 0.6f;
             Vector3 contact = enemy.transform.position;
@@ -200,6 +250,21 @@ public partial class PlayerAttack
                 { blocked = true; break; }
             if (!blocked) enemy.TryTakeDamage(DamageContext.Direct(slamDamage, stats, slamSkills), delta, savedSlamKnockback);
         }
+        ShowSlamRangeRpc(attackId, origin, direction, range, angle);
+    }
+
+    [Rpc(SendTo.Everyone, InvokePermission = RpcInvokePermission.Server)]
+    private void ShowSlamRangeRpc(int attackId, Vector3 origin, Vector3 direction, float range, float angle)
+    {
+        if (!TryAcceptSlamRangeVisual(ref lastSlamRangeVisualId, attackId)) return;
+        SlamRangeVisual.Show(origin, direction, range, angle);
+    }
+
+    internal static bool TryAcceptSlamRangeVisual(ref int lastAttackId, int attackId)
+    {
+        if (attackId <= 0 || attackId <= lastAttackId) return false;
+        lastAttackId = attackId;
+        return true;
     }
 
     internal static bool IsInsideGroundSlam(Vector3 origin, Vector3 direction, Vector3 target, float range, float angle, float height)

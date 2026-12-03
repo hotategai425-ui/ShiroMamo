@@ -5,7 +5,7 @@ public enum ItemSlot { Weapon, Armor }
 public enum ItemRarity { Common, Rare, Epic }
 public enum WeaponAttackType { Melee = 0, Projectile = 1, ShieldBash = 2 }
 public enum WeaponHandedness { OneHanded = 0, TwoHanded = 1 }
-public enum WeaponSecondaryAction { None = 0, GroundSlam = 1 }
+public enum WeaponSecondaryAction { None = 0, GroundSlam = 1, Spin = 2 }
 
 [Serializable]
 public class WeaponRarityRoll
@@ -35,9 +35,25 @@ public class ItemData : ScriptableObject
     public WeaponAttackType attackType = WeaponAttackType.Melee;
     public WeaponHandedness handedness;
     public bool UsesTwoHands => handedness == WeaponHandedness.TwoHanded;
+    public bool IsEpicOnlyWeapon => slot == ItemSlot.Weapon && UsesTwoHands;
+    public bool AllowsGeneratedRarity(ItemRarity value) => IsAllowedGeneratedRarity(IsEpicOnlyWeapon, value);
+    internal static bool IsAllowedGeneratedRarity(bool epicOnly, ItemRarity value)
+        => Enum.IsDefined(typeof(ItemRarity), value) && (!epicOnly || value == ItemRarity.Epic);
     [Header("両手武器の右クリック技")]
     public WeaponSecondaryAction secondaryAction;
+    [Tooltip("右固有アクションの専用CD。攻撃速度では短縮しません。"), Min(0.01f)]
+    public float secondaryActionCooldown = 6f;
     public bool HasGroundSlam => UsesTwoHands && IsMeleeAttack && secondaryAction == WeaponSecondaryAction.GroundSlam;
+    public bool HasSpinAttack => UsesTwoHands && IsMeleeAttack && secondaryAction == WeaponSecondaryAction.Spin;
+    public bool HasSecondaryAction => HasGroundSlam || HasSpinAttack;
+    [Header("回転斬り")]
+    [Min(0.01f)] public float spinDuration = 5f;
+    [Min(0.01f)] public float spinRange = 3f;
+    [Min(0f)] public float spinHeightTolerance = 1.5f;
+    [Min(0.02f)] public float spinHitInterval = 0.3f;
+    [Min(0f)] public float spinDamageMultiplier = 0.3f;
+    [Tooltip("表示専用の基本回転速度。命中頻度とは独立。"), Min(0f)]
+    public float spinRotationDegreesPerSecond = 360f;
     [Min(0.01f)] public float slamRange = 5f;
     [Range(0f, 360f)] public float slamAngle = 90f;
     [Min(0f)] public float slamHeightTolerance = 1.5f;
@@ -60,6 +76,11 @@ public class ItemData : ScriptableObject
     public Vector3 bladeTip = new Vector3(0f, 1.4f, 0f);
     [Min(0.01f)] public float bladeRadius = 0.06f;
     [Min(0.1f)] public float swingDuration = 0.3f;
+    [Tooltip("0はプレイヤー側の既存通常攻撃間隔を使用。正の有限値だけ武器別に上書きします。"), Min(0f)]
+    public float normalAttackIntervalOverride;
+    public float GetNormalAttackInterval(float fallback) => ResolveNormalAttackInterval(normalAttackIntervalOverride, fallback);
+    internal static float ResolveNormalAttackInterval(float value, float fallback)
+        => value > 0f && !float.IsInfinity(value) ? value : fallback;
     [Min(0.1f)] public float meleeScale = 0.55f;
     [Tooltip("本人のカメラ基準の持ち位置へ加算する調整値。")]
     public Vector3 heldPositionOffset;

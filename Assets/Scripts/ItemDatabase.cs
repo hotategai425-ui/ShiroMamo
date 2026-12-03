@@ -24,6 +24,13 @@ public class ItemDatabase : MonoBehaviour
             Array.Resize(ref items, count + 1);
             items[count] = hammer;
         }
+        var greatsword = Resources.Load<ItemData>("Weapons/GreatswordData");
+        if (greatsword != null && (items == null || Array.IndexOf(items, greatsword) < 0))
+        {
+            int count = items == null ? 0 : items.Length;
+            Array.Resize(ref items, count + 1);
+            items[count] = greatsword;
+        }
     }
 
     public static ItemData Get(int index)
@@ -56,7 +63,7 @@ public class ItemDatabase : MonoBehaviour
         int index = IndexOf(definition);
         if (mode == null || !mode.CanUse || network == null || !network.IsServer
             || network != mode.Player.NetworkManager || index < 0 || definition.slot != ItemSlot.Weapon
-            || !Enum.IsDefined(typeof(ItemRarity), rarity)) return default;
+            || !Enum.IsDefined(typeof(ItemRarity), rarity) || !definition.AllowsGeneratedRarity(rarity)) return default;
 
         var settings = definition.weaponRarityRolls;
         if (settings != null)
@@ -67,6 +74,8 @@ public class ItemDatabase : MonoBehaviour
         }
         // 個体抽選を持たない旧武器では、元々の固定レア度だけを許可する。
         if ((settings == null || settings.Length == 0) && definition.rarity == rarity)
+            return ItemInstance.Create(nextInstanceId++, index, definition);
+        if (definition.IsEpicOnlyWeapon && rarity == ItemRarity.Epic)
             return ItemInstance.Create(nextInstanceId++, index, definition);
         return default;
     }

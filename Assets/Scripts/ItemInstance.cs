@@ -46,18 +46,19 @@ public struct ItemInstance : INetworkSerializable, IEquatable<ItemInstance>
 
     internal static ItemInstance Create(ulong id, int definitionIndex, ItemData definition, WeaponRarityRoll rarityOverride = null)
     {
+        if (rarityOverride != null && !definition.AllowsGeneratedRarity(rarityOverride.rarity)) return default;
         var item = new ItemInstance
         {
             InstanceId = id,
             DefinitionIndex = definitionIndex,
-            Rarity = definition.rarity,
+            Rarity = definition.IsEpicOnlyWeapon ? ItemRarity.Epic : definition.rarity,
             AttackMultiplier = SanitizePositive(definition.attackMultiplier),
             DamageReductionRate = definition.IsShield ? SanitizeRate(definition.damageReductionRate) : 0f,
             MaxHpBonus = definition.maxHpBonus
         };
         if (definition.slot != ItemSlot.Weapon) return item;
 
-        WeaponRarityRoll setting = rarityOverride ?? PickRarity(definition.weaponRarityRolls);
+        WeaponRarityRoll setting = rarityOverride ?? PickRarity(definition.weaponRarityRolls, definition.IsEpicOnlyWeapon);
         if (setting != null)
         {
             item.Rarity = setting.rarity;
@@ -96,19 +97,19 @@ public struct ItemInstance : INetworkSerializable, IEquatable<ItemInstance>
     private static float SanitizePositive(float value) => float.IsNaN(value) || float.IsInfinity(value) ? 0f : Mathf.Max(0f, value);
     internal static float SanitizeRate(float value) => float.IsNaN(value) || float.IsInfinity(value) ? 0f : Mathf.Clamp01(value);
 
-    private static WeaponRarityRoll PickRarity(WeaponRarityRoll[] settings)
+    private static WeaponRarityRoll PickRarity(WeaponRarityRoll[] settings, bool epicOnly = false)
     {
         if (settings == null) return null;
         float total = 0f;
         foreach (var setting in settings)
-            if (setting != null) total += setting.Weight;
+            if (setting != null && ItemData.IsAllowedGeneratedRarity(epicOnly, setting.rarity)) total += setting.Weight;
         if (!(total > 0f) || float.IsInfinity(total)) return null;
 
         float draw = UnityEngine.Random.value * total;
         WeaponRarityRoll last = null;
         foreach (var setting in settings)
         {
-            if (setting == null || setting.Weight <= 0f) continue;
+            if (setting == null || setting.Weight <= 0f || !ItemData.IsAllowedGeneratedRarity(epicOnly, setting.rarity)) continue;
             last = setting;
             draw -= setting.Weight;
             if (draw <= 0f) return setting;
