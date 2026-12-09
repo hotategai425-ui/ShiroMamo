@@ -1,6 +1,14 @@
 # ShiroMamo 現行技術仕様
 
-更新日 2026-12-03 / 版 0.52
+更新日 2026-12-09 / 版 0.53
+
+## INVENTORY-GRID-01 持ち物グリッド（実装・試遊待ち）
+
+HUD持ち物をInventoryGridView支援のIMGUIグリッドへ変更。FHD1760x960/104px pitch・96pxセル/9列/可視行描画、5種図形/レア度枠/装備印/星/選択表示。並順はレア度初期/種類/性能（倍率・盾率・HP）/favorite/新旧、同Playerの開閉で維持。選択はInstanceId、消失時解除、新取得へ自動移動なし。右固定装備/操作とスクロール詳細、2H統合/一括装備、既存ID要求利用。
+
+PlayerEquipment.CurrentEquipmentPreview/TryPreviewEquip(ulong,bool,out EquipmentPreview)。EquipmentProjectionの純投影を実Equip共用、2H解除/左右swap含む副作用なし。EquipmentPreview Left/Right/Hands/UsesTwoHandsと手別素手・倍率、TotalMaxHp（防具込み装備HP補正・本人base除外）/IncomingDamageMultiplier/DamageReductionRate。技能/activeは個体/定義参照し異種倍率だけで優劣を断定しない。
+
+IsFavorite/SetFavoriteはOwner RPC・Host所持検証、Owner読取Server書込NetworkList<ulong>。将来の保護照会に使用可、今回はDrop禁止なし。正式な所持喪失時寿命は未決定、現実装はDrop時リスト削除なし・本人再取得で再表示し得る。PlayerObject単位で保存しファイル永続化なし。全C#通常コンパイル/純managed確認のみ成功、実GUI/RPC未確認。過去の比較表仕様はこの節で更新する。
 
 ## WITCH-SHOT-01 ウィッチ弾攻撃（実装・試遊待ち）
 

@@ -13,6 +13,7 @@ public struct HandEquipmentState : INetworkSerializable, System.IEquatable<HandE
 public class PlayerEquipment : NetworkBehaviour
 {
     private NetworkList<ItemInstance> weapons;
+    private NetworkList<ulong> favorites;
     private NetworkVariable<HandEquipmentState> hands = new();
     private NetworkVariable<int> armorIndex = new NetworkVariable<int>(-1);
 
@@ -28,7 +29,7 @@ public class PlayerEquipment : NetworkBehaviour
     public int WeaponCount => weapons == null ? 0 : weapons.Count;
     public ItemData RightWeapon => GetInventoryWeapon(GetEquippedWeaponIndex(false));
     public ItemData LeftWeapon => GetInventoryWeapon(GetEquippedWeaponIndex(true));
-    public bool UsesTwoHandedWeapon => hands.Value.LeftInstanceId != 0 && hands.Value.LeftInstanceId == hands.Value.RightInstanceId;
+    public bool UsesTwoHandedWeapon => EquipmentProjection.UsesTwoHands(hands.Value);
     public ItemInstance TwoHandedWeaponInstance => UsesTwoHandedWeapon ? GetWeaponInstance(true) : default;
     public bool IsAttackHandEnabled(bool leftHand) => !UsesTwoHandedWeapon || leftHand;
     public bool HasGroundSlam => UsesTwoHandedWeapon && TwoHandedWeaponInstance.Definition != null
@@ -46,25 +47,35 @@ public class PlayerEquipment : NetworkBehaviour
     public float GetWeaponAttackBonus(bool leftHand) => 0f;
     [System.Obsolete("防御力は廃止。IncomingDamageMultiplierを使用してください。")]
     public float TotalDefense => 0f;
-    public float GetWeaponAttackMultiplier(bool leftHand)
+    public float GetWeaponAttackMultiplier(bool leftHand) => CurrentEquipmentPreview.GetAttackMultiplier(leftHand);
+    public float IncomingDamageMultiplier => CurrentEquipmentPreview.IncomingDamageMultiplier;
+    public float TotalMaxHp => CurrentEquipmentPreview.TotalMaxHp;
+    public EquipmentPreview CurrentEquipmentPreview => BuildEquipmentPreview(hands.Value);
+
+    public bool TryPreviewEquip(ulong instanceId, bool leftHand, out EquipmentPreview preview)
     {
-        if (!IsAttackHandEnabled(leftHand)) return 0f;
-        var instance = GetWeaponInstance(leftHand);
-        if (!instance.IsValid) return 1f;
-        return float.IsNaN(instance.AttackMultiplier) || float.IsInfinity(instance.AttackMultiplier) ? 0f : Mathf.Max(0f, instance.AttackMultiplier);
+        preview = default;
+        int index = instanceId == 0 ? -1 : FindWeapon(instanceId);
+        if (instanceId != 0 && index < 0) return false;
+        var definition = GetInventoryWeapon(index);
+        if (instanceId != 0 && definition == null) return false;
+        var projected = EquipmentProjection.Equip(hands.Value, instanceId, definition != null && definition.UsesTwoHands, leftHand);
+        preview = BuildEquipmentPreview(projected);
+        return true;
     }
-    public float IncomingDamageMultiplier => (1f - GetShieldReduction(true)) * (1f - GetShieldReduction(false));
-    private float GetShieldReduction(bool leftHand)
+
+    private EquipmentPreview BuildEquipmentPreview(HandEquipmentState state)
     {
-        if (!IsAttackHandEnabled(leftHand)) return 0f;
-        var instance = GetWeaponInstance(leftHand);
-        return instance.Definition != null && instance.Definition.IsShield ? ItemInstance.SanitizeRate(instance.DamageReductionRate) : 0f;
+        var left = GetInventoryInstance(FindWeapon(state.LeftInstanceId));
+        var right = GetInventoryInstance(FindWeapon(state.RightInstanceId));
+        return new EquipmentPreview(state, left, right, left.Definition != null && left.Definition.IsShield,
+            right.Definition != null && right.Definition.IsShield, Armor?.maxHpBonus ?? 0f);
     }
-    public float TotalMaxHp => GetWeaponInstance(true).MaxHpBonus + (UsesTwoHandedWeapon ? 0f : GetWeaponInstance(false).MaxHpBonus) + (Armor?.maxHpBonus ?? 0f);
 
     private void Awake()
     {
         weapons = new NetworkList<ItemInstance>();
+        favorites = new NetworkList<ulong>(null, NetworkVariableReadPermission.Owner, NetworkVariableWritePermission.Server);
     }
 
     private void Update()
@@ -120,19 +131,9 @@ public class PlayerEquipment : NetworkBehaviour
         int inventoryIndex = instanceId == 0 ? -1 : FindWeapon(instanceId);
         if (instanceId != 0 && inventoryIndex < 0) return;
 
-        var state = hands.Value;
-        if (instanceId != 0 && GetInventoryWeapon(inventoryIndex).UsesTwoHands)
-            state = new HandEquipmentState { LeftInstanceId = instanceId, RightInstanceId = instanceId };
-        else
-        {
-            if (UsesTwoHandedWeapon) state = default;
-            ulong previous = leftHand ? state.LeftInstanceId : state.RightInstanceId;
-            if (instanceId != 0 && (leftHand ? state.RightInstanceId : state.LeftInstanceId) == instanceId)
-            {
-                if (leftHand) state.RightInstanceId = previous; else state.LeftInstanceId = previous;
-            }
-            if (leftHand) state.LeftInstanceId = instanceId; else state.RightInstanceId = instanceId;
-        }
+        var definition = GetInventoryWeapon(inventoryIndex);
+        if (instanceId != 0 && definition == null) return;
+        var state = EquipmentProjection.Equip(hands.Value, instanceId, definition != null && definition.UsesTwoHands, leftHand);
         if (state.Equals(hands.Value)) return;
         GetComponent<PlayerAttack>()?.CancelEquipmentAttacks();
         hands.Value = state;
@@ -146,6 +147,25 @@ public class PlayerEquipment : NetworkBehaviour
         for (int i = 0; i < WeaponCount; i++)
             if (weapons[i].InstanceId == instanceId) return i;
         return -1;
+    }
+
+    // Host can reuse this check for future item-protection rules. Other clients cannot read this list.
+    public bool IsFavorite(ulong instanceId) => IsSpawned && (IsServer || IsOwner)
+        && FindWeapon(instanceId) >= 0 && favorites.Contains(instanceId);
+
+    public void SetFavorite(ulong instanceId, bool favorite)
+    {
+        if (!IsSpawned || !IsOwner || FindWeapon(instanceId) < 0) return;
+        SetFavoriteRpc(instanceId, favorite);
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+    private void SetFavoriteRpc(ulong instanceId, bool favorite)
+    {
+        if (!IsServer || !IsSpawned || FindWeapon(instanceId) < 0) return;
+        bool current = favorites.Contains(instanceId);
+        if (current == favorite) return;
+        if (favorite) favorites.Add(instanceId); else favorites.Remove(instanceId);
     }
 
     public void DropWeapon(ulong instanceId)
