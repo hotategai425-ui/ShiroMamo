@@ -1236,18 +1236,18 @@ MonoBehaviour:
   - spawnInterval: 2.2
     maxAlive: 60
     burstCount: 16
-    hpMultiplier: 2.5
-    damageMultiplier: 2
+    hpMultiplier: 2.7
+    damageMultiplier: 2.3
     speedMultiplier: 1.2
-    expMultiplier: 1.6
+    expMultiplier: 2.5
     dropRateMultiplier: 1.4
   - spawnInterval: 2
     maxAlive: 60
     burstCount: 20
-    hpMultiplier: 2.5
-    damageMultiplier: 2
+    hpMultiplier: 2.9
+    damageMultiplier: 2.6
     speedMultiplier: 1.2
-    expMultiplier: 1.6
+    expMultiplier: 4
     dropRateMultiplier: 1.4
 --- !u!4 &1170188745
 Transform:

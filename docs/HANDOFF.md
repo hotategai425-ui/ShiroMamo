@@ -2,6 +2,22 @@
 
 更新日 2026-12-10
 
+## 2026-12-10 倍率・EXP玉の保存時点
+
+ユーザー指示でWave4/5倍率とEXP玉色分けをコミットpush。基礎予約返却済み。倍率は保存値/実生成計算経路を静的確認、玉は全C# Roslynと境界8確認成功。新倍率の実体感・玉色の視認/途中参加/2PC・Relay/Buildは未確認。納品/GRID02の実操作受入も別途残る。今回新たな性能/報酬/検証範囲は追加しない。
+
+## EXP-ORB-COLOR-01 EXP量別の玉色（実装・コンパイル済み、試遊待ち）
+
+基礎2ファイル予約返却。ExpOrb.amountをHost書込/全員読取NVへ、Spawn前Initはpending→Host Spawnで設定、初期/変更/途中参加色反映の購読経路。Prefab threshold30/100と緑(.2,.9,.3)/青(.2,.5,1)/紫(.7,.3,1)、MPBで共有材質不変。AddExpは同amount.Value・既存1回拾得、報酬量変更なし。全C# Roslyn成功（Logs/exp-orb-roslyn.log）、実境界関数.NET8確認（Logs/exp-orb-check.log）、参照/色以外Prefab不変と同期購読静的確認（Logs/exp-orb-static-check.log）。実Unity/視認/途中参加/RPC・2PC/Relay/Buildは未確認、同版新試合。コミットpushなし。
+
+ユーザー承認：実EXP30未満緑/30以上100未満青/100以上紫、閾値/色調整可。基礎予約ExpOrb.csとPrefab/ExpOrb.prefab色設定のみ、必要amount同期を含め一括担当。現amountはHostのみなので全端末/途中参加へ値または色の最小同期が必要。共有EXP量/拾得/磁石/敵drop変更なし。WAVE-LATEの先行差分保持。コンパイルと色境界/同期経路最小確認、実視認/通信は試遊へ。コミットpushなし。
+
+## WAVE-LATE-01 Wave4/5倍率（設定済み・試遊待ち）
+
+基礎2ファイル予約返却。WaveManager初期値とgameplay保存値のW4/5 HP/攻撃/EXP6値だけ変更、他値不変を静的照合（Logs/wave-late-values.log）。算出W4→W5：Goblin HP81→87/raw11.5→13/EXP25→40、Orc HP135→145/raw16.1→18.2/EXP75→120、Witch HP81→87/弾23→26/EXP75→120。Suicide HP81→87/通常撃破EXP25→40、自爆20と自爆報酬なし維持。数値literalのみで追加compile/Unity実行なし。実生成/難度/通信は未確認。コミットpushなし。
+
+ユーザー指定W4 HP2.7/攻撃2.3/EXP2.5、W5 HP2.9/攻撃2.6/EXP4。速度1.2/drop1.4維持。基礎予約WaveManager.cs初期wavesとgameplay.unity保存wavesのW4/5数値のみ。W1-3/出現/上限/時間/必要EXP式/武器/skill/drop抽選不変。着手前statusクリーン。Monster.ServerInitとWitchのdamage連携/EXP実値を照合。自爆damage20は既存独立設定でwave倍率非適用、今回勝手に変更しない。コミットpushなし。
+
 ## 2026-12-10 保存時点
 
 ユーザー指示でGRID02（skill図形/短い比較表/色分け/配置）とDELIVERY01を保存。全予約返却、現在全製品ソースの統合Roslyn成功（Logs/CodexDeliveryUIIntegratedRoslyn.log）。比較色14/GRID02 30/納品基礎16・静的4/UI19は純managed・コード照合であり実GUI/IL/RPCとは区別。納品/新レイアウトのユーザー実操作受入はまだ未報告。次回は回収中E・保護/一括/HP不足と満タンEXP/選択競合/相棒同時納品を試遊。favorite寿命は未決定、既存保持挙動のまま。共有HUDへ変更が重なっており、完成したUI・納品の更新としてまとめてコミットする。

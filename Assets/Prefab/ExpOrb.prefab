@@ -179,4 +179,8 @@ MonoBehaviour:
   magnetSpeed: 10
   collectRadius: 1.2
   spinSpeed: 90
-  color: {r: 0.3, g: 0.9, b: 1, a: 1}
+  blueThreshold: 30
+  purpleThreshold: 100
+  greenColor: {r: 0.2, g: 0.9, b: 0.3, a: 1}
+  blueColor: {r: 0.2, g: 0.5, b: 1, a: 1}
+  purpleColor: {r: 0.7, g: 0.3, b: 1, a: 1}

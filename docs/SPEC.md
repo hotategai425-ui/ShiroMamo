@@ -2,6 +2,14 @@
 
 更新日 2026-12-10 / 版 0.55
 
+## EXP-ORB-COLOR-01 EXP玉の色（実装・試遊待ち）
+
+ExpOrbの実amountはHost書込/Everyone読取NV、Spawn前pending・Spawn後Host更新。全端末のSpawn/値変更でMPB色更新、Despawn購読解除。Prefab blueThreshold30/purpleThreshold100、30未満緑/30以上100未満青/100以上紫。色・閾値はPrefab Inspector調整。同保存設定/同版で値のみ同期。共有材質/EXP量/磁石回収/一度のAddExpを維持。通常C#コンパイル/境界8確認のみ成功、Unity/通信未確認。
+
+## WAVE-LATE-01 後半能力・報酬調整（設定済み・試遊待ち）
+
+現W4はHP2.7/攻撃2.3/EXP2.5/速度1.2/drop1.4、W5はHP2.9/攻撃2.6/EXP4/速度1.2/drop1.4。WaveManager初期値とgameplay保存値一致。W1-3と出現・時間・必要EXP式不変。Goblin/自爆通常撃破EXPは25/40、Orc/Witch75/120。Witch弾にも生成時攻撃倍率を適用。自爆20は独立設定で不変、自爆時報酬なし。保存値と算出経路の静的確認のみ、実生成未確認。
+
 ## DELIVERY-01 砦納品（実装・試遊待ち）
 
 PlayerEquipment.DeliveryはAwake付与のDeliveryController。EはCollectのみ、砦外接boundsへの3D距離5m近似と実砦Raycastで開設、Host ticket/設定snapshot。IsOpen/IsOpening/IsPending/CanOpenPrompt、GetEligibility/GetEligibleCommonIds/Preview/Submit/LastResult/SessionTicket/PendingRequestId公開。確定は向き再要求せずphase/距離/生存/同砦/所持・装備・favorite再検証。複数ID全検証→全削除→修理or既存共有EXP、無効混入/重複/上限/不正レートは全拒否、ticket/requestIdで再消費防止。HP判定はbatch開始1回、回復上限clip/余剰EXPなし。Fortress.ServerRepairはHost・生存砦のみ。成功応答はEXP選択再入より先、消費前に受給者/有限EXP増分も検証。
@@ -199,8 +207,8 @@ PC版の制作・UIの基準はFull HD（1920×1080・16:9）。ユーザーの�
 | 1 | 3 | 1 | 1 | 1 | 1 | 1 |
 | 2 | 2.8 | 1.6 | 1.4 | 1.1 | 1.3 | 1.2 |
 | 3 | 2.5 | 2.5 | 2 | 1.2 | 1.6 | 1.4 |
-| 4 | 2.2 | 2.5 | 2 | 1.2 | 1.6 | 1.4 |
-| 5 | 2 | 2.5 | 2 | 1.2 | 1.6 | 1.4 |
+| 4 | 2.2 | 2.7 | 2.3 | 1.2 | 2.5 | 1.4 |
+| 5 | 2 | 2.9 | 2.6 | 1.2 | 4 | 1.4 |
 
 通常はFanMapLayout外周全体、大量出現は固定40度区間。上限はwave順30/40/50/60/60。人数別の敵数/HP補正はない。
 

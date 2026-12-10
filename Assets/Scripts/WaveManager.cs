@@ -33,8 +33,8 @@ public class WaveManager : NetworkBehaviour
         new WaveSetting { spawnInterval = 3.0f, maxAlive = 30, burstCount = 5, hpMultiplier = 1.0f, damageMultiplier = 1.0f, speedMultiplier = 1.0f, expMultiplier = 1.0f, dropRateMultiplier = 1.0f },
         new WaveSetting { spawnInterval = 2.8f, maxAlive = 40, burstCount = 8, hpMultiplier = 1.6f, damageMultiplier = 1.4f, speedMultiplier = 1.1f, expMultiplier = 1.3f, dropRateMultiplier = 1.2f },
         new WaveSetting { spawnInterval = 2.5f, maxAlive = 50, burstCount = 12, hpMultiplier = 2.5f, damageMultiplier = 2.0f, speedMultiplier = 1.2f, expMultiplier = 1.6f, dropRateMultiplier = 1.4f },
-        new WaveSetting { spawnInterval = 2.2f, maxAlive = 60, burstCount = 16, hpMultiplier = 2.5f, damageMultiplier = 2.0f, speedMultiplier = 1.2f, expMultiplier = 1.6f, dropRateMultiplier = 1.4f },
-        new WaveSetting { spawnInterval = 2.0f, maxAlive = 60, burstCount = 20, hpMultiplier = 2.5f, damageMultiplier = 2.0f, speedMultiplier = 1.2f, expMultiplier = 1.6f, dropRateMultiplier = 1.4f },
+        new WaveSetting { spawnInterval = 2.2f, maxAlive = 60, burstCount = 16, hpMultiplier = 2.7f, damageMultiplier = 2.3f, speedMultiplier = 1.2f, expMultiplier = 2.5f, dropRateMultiplier = 1.4f },
+        new WaveSetting { spawnInterval = 2.0f, maxAlive = 60, burstCount = 20, hpMultiplier = 2.9f, damageMultiplier = 2.6f, speedMultiplier = 1.2f, expMultiplier = 4.0f, dropRateMultiplier = 1.4f },
     };
 
     // ---- 同期される値(書き込めるのはホストだけ) ----
