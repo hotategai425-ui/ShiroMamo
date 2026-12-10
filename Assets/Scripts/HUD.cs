@@ -22,11 +22,20 @@ public class HUD : MonoBehaviour
     private readonly StringBuilder sb = new StringBuilder();
     private Vector2 inventoryScroll;
     private Vector2 skillScroll;
+    private Vector2 comparisonScroll;
+    private bool showInventoryEffects;
+    private readonly DeliveryInventoryView deliverySelection = new DeliveryInventoryView();
+    private bool deliveryMode;
+    private ulong deliveryFocusId;
+    private PlayerEquipment deliveryOwner;
+    private ulong deliveryTicket, deliveryResultTicket, deliveryResultRequest;
+    private bool clearDeliveryGuiInput, deliveryOpening;
+    private string deliveryResultMessage = "";
     private ulong skillDetailId;
     private ItemInstance[] inventoryItems;
     private PlayerEquipment inventoryOwner;
     private GameObject battleRoot;
-    private TMP_Text leftLabel, rightLabel, hint, crosshair, guardianLabel;
+    private TMP_Text leftLabel, rightLabel, hint, crosshair, guardianLabel, deliveryHint;
     private RectTransform playerBar, fortressBar;
     private Font japaneseFont;
     private TMP_FontAsset japaneseTmpFont;
@@ -55,9 +64,15 @@ public class HUD : MonoBehaviour
         var wm = WaveManager.Instance;
         var fort = Fortress.Instance;
         var p = PlayerStats.Local;
+        RefreshDeliveryState(p);
         bool visible = p != null && wm != null && wm.Phase != GamePhase.Lobby;
         if (battleRoot) battleRoot.SetActive(visible);
         if (!visible) return;
+        if (deliveryHint)
+        {
+            deliveryHint.text = "E：武器を納品";
+            deliveryHint.enabled = p.Equipment.Delivery != null && p.Equipment.Delivery.CanOpenPrompt;
+        }
         if (guardianLabel)
         {
             guardianLabel.text = GuardianStatusLabel(p.GuardianStatus);
@@ -138,7 +153,13 @@ public class HUD : MonoBehaviour
     private void OnGUI()
     {
         var player = PlayerStats.Local;
+        RefreshDeliveryState(player);
         if (player == null || !player.Equipment.IsInventoryOpen) return;
+        if (clearDeliveryGuiInput)
+        {
+            GUIUtility.hotControl = GUIUtility.keyboardControl = 0;
+            clearDeliveryGuiInput = false;
+        }
         if (japaneseInventorySkin == null)
         {
             japaneseInventorySkin = Instantiate(GUI.skin);
@@ -175,6 +196,58 @@ public class HUD : MonoBehaviour
         }
     }
 
+    private void RefreshDeliveryState(PlayerStats player)
+    {
+        var equipment = player != null ? player.Equipment : null;
+        var delivery = equipment != null ? equipment.Delivery : null;
+        bool ownerChanged = deliveryOwner != equipment;
+        if (ownerChanged)
+        {
+            deliveryOwner = equipment;
+            deliveryResultMessage = "";
+            deliveryResultTicket = delivery != null ? delivery.LastResult.Ticket : 0;
+            deliveryResultRequest = delivery != null ? delivery.LastResult.RequestId : 0;
+        }
+        if (delivery != null)
+        {
+            var result = delivery.LastResult;
+            if (result.RequestId != 0 && (result.Ticket != deliveryResultTicket || result.RequestId != deliveryResultRequest))
+            {
+                deliveryResultTicket = result.Ticket;
+                deliveryResultRequest = result.RequestId;
+                deliveryResultMessage = DeliveryInventoryView.ResultText(result, delivery.MaxBatchSize);
+                if (result.Status == DeliveryStatus.Success && result.Ticket == deliveryTicket) deliverySelection.Clear();
+                deliverySelection.LockConfirmation();
+                // 共有レベル選択で画面が直ちに閉じる場合にも、Host確定結果を残す。
+                ShowMessage(deliveryResultMessage);
+            }
+        }
+        bool open = delivery != null && delivery.IsOpen;
+        ulong ticket = equipment != null ? equipment.CurrentDeliverySession.Ticket : 0;
+        if (ownerChanged || deliveryMode != open || open && deliveryTicket != ticket)
+        {
+            deliverySelection.ResetSession();
+            deliveryFocusId = 0;
+            pressedInventoryId = 0;
+            clearDeliveryGuiInput = true;
+            skillDetailId = 0;
+            skillScroll = comparisonScroll = Vector2.zero;
+            if (open) deliveryResultMessage = "";
+        }
+        if (deliveryOpening && delivery != null && !delivery.IsOpening && !open
+            && delivery.OpenStatus != DeliveryStatus.Ready && delivery.OpenStatus != DeliveryStatus.Closed)
+            ShowMessage(DeliveryInventoryView.StatusText(delivery.OpenStatus, delivery.MaxBatchSize));
+        deliveryOpening = delivery != null && delivery.IsOpening;
+        deliveryMode = open;
+        deliveryTicket = ticket;
+        if (!open) return;
+        var items = Enumerable.Range(0, equipment.WeaponCount).Select(equipment.GetInventoryInstance).ToArray();
+        deliverySelection.Reconcile(items, item => delivery.GetEligibility(item.InstanceId) == DeliveryStatus.Ready);
+        if (!items.Any(item => item.InstanceId == deliveryFocusId)) deliveryFocusId = 0;
+        if (!delivery.IsPending)
+            deliverySelection.AdvanceInputGate(DeliveryInventoryView.InputHeld(), Application.isFocused, Time.unscaledTimeAsDouble, Time.frameCount);
+    }
+
     private void DrawInventory(PlayerEquipment equipment, float screenWidth, float screenHeight)
     {
         if (Event.current.type == EventType.Layout || inventoryItems == null || inventoryOwner != equipment)
@@ -189,35 +262,114 @@ public class HUD : MonoBehaviour
         GUI.BeginGroup(window);
         try
         {
-            InventoryLabel(new Rect(20, 12, width - 180, 40), $"持ち物  {inventoryItems.Length}個", 26);
+            InventoryLabel(new Rect(20, 12, width - 180, 40), $"{(deliveryMode ? "砦への武器納品" : "持ち物")}  {inventoryItems.Length}個", 26);
             if (GUI.Button(new Rect(width - 140, 12, 120, 40), "閉じる")) { equipment.CloseInventory(); GUIUtility.ExitGUI(); }
             DrawInventorySort(new Rect(20, 62, gridWidth, 82));
-            DrawInventoryGrid(equipment, new Rect(20, 152, gridWidth, height - 220));
-            var selected = inventoryItems.FirstOrDefault(item => item.InstanceId == selectedInventoryId);
-            DrawInventoryEquipment(equipment, selected, new Rect(rightX, 62, rightWidth, 160));
-            InventoryLabel(new Rect(rightX, 230, rightWidth, 44), selected.IsValid
+            DrawInventoryGrid(equipment, new Rect(20, 152, gridWidth, height - (deliveryMode ? 420 : 220)));
+            if (deliveryMode) DrawDeliveryControls(equipment, new Rect(20, height - 260, gridWidth, 192));
+            var selected = inventoryItems.FirstOrDefault(item => item.InstanceId == (deliveryMode ? deliveryFocusId : selectedInventoryId));
+            bool equipmentControlsEnabled = GUI.enabled;
+            try
+            {
+                GUI.enabled = equipmentControlsEnabled && !deliveryMode;
+                DrawInventoryEquipment(equipment, selected, new Rect(rightX, 62, rightWidth, 160));
+            }
+            finally { GUI.enabled = equipmentControlsEnabled; }
+            InventoryLabel(new Rect(rightX, 230, rightWidth - (deliveryMode ? 220 : 0), 44), selected.IsValid
                 ? ItemTitle(selected) : "武器を選択してください", 24, selected.IsValid ? RarityColor(selected.Rarity) : Color.white);
+            if (deliveryMode && selected.IsValid)
+            {
+                var eligibility = equipment.Delivery.GetEligibility(selected.InstanceId);
+                string protection = eligibility == DeliveryStatus.Ready ? deliverySelection.Contains(selected.InstanceId) ? "納品対象" : "納品候補"
+                    : eligibility == DeliveryStatus.Equipped ? "装備中：納品不可" : eligibility == DeliveryStatus.Favorite ? "★：納品不可" : "所持情報を確認中";
+                InventoryLabel(new Rect(rightX + rightWidth - 216, 237, 216, 32), protection, 16);
+            }
             bool twoHands = selected.Definition != null && selected.Definition.UsesTwoHands;
             if (selected.IsValid && !twoHands)
             {
                 InventoryLabel(new Rect(rightX, 276, 100, 34), "比較先", 18);
                 if (GUI.Toggle(new Rect(rightX + 100, 276, 140, 34), previewLeft, "左手", GUI.skin.button) != previewLeft)
-                { previewLeft = true; skillScroll = Vector2.zero; GUIUtility.ExitGUI(); }
+                { previewLeft = true; comparisonScroll = Vector2.zero; GUIUtility.ExitGUI(); }
                 if (GUI.Toggle(new Rect(rightX + 244, 276, 140, 34), !previewLeft, "右手", GUI.skin.button) == previewLeft)
-                { previewLeft = false; skillScroll = Vector2.zero; GUIUtility.ExitGUI(); }
+                { previewLeft = false; comparisonScroll = Vector2.zero; GUIUtility.ExitGUI(); }
             }
             else InventoryLabel(new Rect(rightX, 276, rightWidth, 34), twoHands ? "比較先：両手（左右を置き換え）" : "個体を選ぶと性能と変更後を確認できます。", 18);
             DrawInventoryDetail(equipment, selected, new Rect(rightX, 318, rightWidth, height - 430));
             bool enabled = GUI.enabled;
-            GUI.enabled = enabled && selected.IsValid && selected.Definition != null;
+            GUI.enabled = enabled && !deliveryMode && selected.IsValid && selected.Definition != null;
             if (GUI.Button(new Rect(rightX, height - 102, 270, 42), equipment.IsFavorite(selected.InstanceId) ? "★ お気に入り解除" : "☆ お気に入り登録"))
             { equipment.SetFavorite(selected.InstanceId, !equipment.IsFavorite(selected.InstanceId)); GUIUtility.ExitGUI(); }
             if (GUI.Button(new Rect(rightX + rightWidth - 180, height - 102, 180, 42), "落とす"))
             { equipment.DropWeapon(selected.InstanceId); GUIUtility.ExitGUI(); }
             GUI.enabled = enabled;
-            InventoryLabel(new Rect(20, height - 54, width - 40, 36), "枠：白灰 コモン／青 レア／紫 エピック　　装備印と★お気に入りは別　　背景＋角印：選択中　　I / Esc：閉じる（戦闘は継続）", 18);
+            InventoryLabel(new Rect(20, height - 54, width - 40, 36), deliveryMode
+                ? "チェック：納品対象／角印：詳細　　錠印：装備中・お気に入り等で納品不可　　装備・星変更・落とすは通常モードで操作　　Esc：閉じる（時計は継続）"
+                : "枠：白灰 コモン／青 レア／紫 エピック　　装備印と★お気に入りは別　　背景＋角印：選択中　　I / Esc：閉じる（戦闘は継続）", 18);
         }
         finally { GUI.EndGroup(); }
+    }
+
+    // 文字列と可否は基礎プレビュー/結果から受け取る。ここでは報酬を計算しない。
+    private void DrawDeliveryControls(PlayerEquipment equipment, Rect area)
+    {
+        var delivery = equipment.Delivery;
+        if (delivery == null) return;
+        var ids = deliverySelection.SelectedIds;
+        var preview = delivery.Preview(ids);
+        var fortress = Fortress.For(equipment.NetworkManager);
+        string hp = fortress != null ? $"砦HP {fortress.CurrentHp:0.##} / {fortress.MaxHp:0.##}" : "砦HPを同期しています……";
+        string warning = !preview.CanSubmit ? $"1回の上限 {delivery.MaxBatchSize}個。選択は自動で切り捨てません。"
+            : preview.Reward == DeliveryReward.Repair ? $"選択{preview.Count}個をすべて消費／余剰{preview.Excess:0.##} HPは切り捨て。確定時に再計算。"
+            : $"選択{preview.Count}個をすべて消費。確定時の砦HPで報酬を再確認します。";
+        string status = string.IsNullOrEmpty(deliveryResultMessage) ? DeliveryInventoryView.StatusText(preview.Status, delivery.MaxBatchSize) : deliveryResultMessage;
+        if (DrawDeliveryPanel(area, delivery.IsPending, preview.CanSubmit, preview.Reward == DeliveryReward.Repair,
+            delivery.IsPending ? "ホストの確定結果を待っています。" : DeliveryInventoryView.Forecast(preview, delivery.MaxBatchSize), hp, warning, status,
+            () => deliverySelection.SelectIds(delivery.GetEligibleCommonIds()), deliverySelection.Clear))
+        {
+            deliverySelection.LockConfirmation();
+            if (!delivery.Submit(ids)) deliveryResultMessage = "受付条件が変わりました。選択と砦の状態を確認してください。";
+            RefreshDeliveryState(PlayerStats.Local);
+            GUIUtility.ExitGUI();
+        }
+    }
+
+    private bool DrawDeliveryPanel(Rect area, bool pending, bool validPreview, bool repair, string forecast, string fortressHp,
+        string warning, string result, System.Action selectCommon, System.Action clear)
+    {
+        FillRect(area, new Color(.08f, .13f, .14f));
+        InventoryBorder(area, new Color(.2f, .5f, .45f), 1);
+        bool enabled = GUI.enabled;
+        EventType rawType = Event.current.rawType;
+        bool requested = false;
+        var buttonStyle = new GUIStyle(GUI.skin.button) { fontSize = 18, padding = new RectOffset(4, 4, 1, 1) };
+        try
+        {
+            GUI.enabled = enabled && !pending && deliverySelection.InputReady;
+            if (GUI.Button(new Rect(area.x + 8, area.y + 6, 340, 34), "非保護コモンを一括選択", buttonStyle)) { selectCommon(); GUIUtility.ExitGUI(); }
+            if (GUI.Button(new Rect(area.x + 356, area.y + 6, 116, 34), "全解除", buttonStyle)) { clear(); GUIUtility.ExitGUI(); }
+            GUI.enabled = enabled;
+            InventoryLabel(new Rect(area.x + 484, area.y + 6, area.width - 496, 36), $"納品対象：{deliverySelection.Count}個", 21);
+            if (validPreview) DeliveryInventoryView.DrawReward(new Rect(area.x + 14, area.y + 51, 42, 42), repair);
+            InventoryLabel(new Rect(area.x + 66, area.y + 44, area.width - 82, 36), (pending ? "送信状態：" : "現在の見込み：") + forecast, 21);
+            InventoryLabel(new Rect(area.x + 66, area.y + 80, area.width - 82, 32), fortressHp, 18);
+            InventoryLabel(new Rect(area.x + 12, area.y + 113, area.width - 24, 30), warning, 16);
+            var confirmRect = new Rect(area.xMax - 204, area.y + 148, 192, 36);
+            GUI.enabled = enabled && !pending && validPreview && deliverySelection.Count > 0 && deliverySelection.InputReady;
+            if (Event.current.type == EventType.MouseDown && Event.current.button == 0 && confirmRect.Contains(Event.current.mousePosition))
+                deliverySelection.ObserveMouseDown(Time.frameCount);
+            if (GUI.Button(confirmRect, pending ? "処理中……" : "選択した武器を納品", buttonStyle) && deliverySelection.CanConfirm)
+                requested = true;
+            GUI.enabled = enabled;
+            string status = pending ? "納品を処理中です。再送せず結果を待っています。" : !deliverySelection.InputReady
+                ? "誤操作防止：クリック・E・決定キーを離して少し待ってください。" : result;
+            InventoryLabel(new Rect(area.x + 12, area.y + 147, area.width - 230, 42), status, 15);
+        }
+        finally
+        {
+            GUI.enabled = enabled;
+            if (rawType == EventType.MouseUp && !requested) deliverySelection.EndGesture();
+        }
+        return requested;
     }
 
     private void DrawInventorySort(Rect area)
@@ -255,16 +407,16 @@ public class HUD : MonoBehaviour
             for (int i = first; i < last; i++)
             {
                 var item = inventoryItems[i];
-                var cell = new Rect((i % columns) * InventoryGridView.CellPitch + 4, (i / columns) * InventoryGridView.CellPitch + 4, 96, 96);
-                bool selected = item.InstanceId == selectedInventoryId;
+                var cell = new Rect((i % columns) * InventoryGridView.CellPitch + 4, (i / columns) * InventoryGridView.RowPitch + 4, 96, 124);
+                bool selected = item.InstanceId == (deliveryMode ? deliveryFocusId : selectedInventoryId);
                 FillRect(cell, selected ? new Color(.18f, .27f, .35f) : new Color(.105f, .12f, .15f));
                 InventoryBorder(cell, RarityColor(item.Rarity), 2);
                 if (selected)
                 {
-                    FillRect(new Rect(cell.x + 5, cell.yMax - 9, 16, 4), new Color(.3f, 1f, .85f));
-                    FillRect(new Rect(cell.x + 5, cell.yMax - 21, 4, 16), new Color(.3f, 1f, .85f));
+                    FillRect(new Rect(cell.x + 5, cell.y + 32, 12, 4), new Color(.3f, 1f, .85f));
+                    FillRect(new Rect(cell.x + 5, cell.y + 32, 4, 16), new Color(.3f, 1f, .85f));
                 }
-                InventoryGridView.DrawIcon(new Rect(cell.x + 16, cell.y + 8, 64, 64), item.Definition);
+                InventoryGridView.DrawIcon(new Rect(cell.x + 16, cell.y + 23, 64, 44), item.Definition);
                 if (inventoryFavorites.Contains(item.InstanceId))
                     InventoryLabel(new Rect(cell.x + 67, cell.y + 1, 28, 28), "★", 22, new Color(1f, .85f, .3f));
                 string hand = EquippedHandLabel(item.InstanceId, left, right);
@@ -275,10 +427,23 @@ public class HUD : MonoBehaviour
                 }
                 string value = inventorySort == InventoryGridSort.Performance ? MetricText(item) : InventoryGridView.KindName(item.Definition);
                 InventoryLabel(new Rect(cell.x + 6, cell.y + 71, 86, 24), value, 13);
+                DrawCardSkills(item, new Rect(cell.x + 5, cell.y + 96, 86, 23));
+                DeliveryStatus eligibility = deliveryMode && equipment.Delivery != null ? equipment.Delivery.GetEligibility(item.InstanceId) : DeliveryStatus.Ready;
+                if (deliveryMode) DeliveryInventoryView.DrawSelection(new Rect(cell.x + 73, cell.y + 33, 18, 18),
+                    deliverySelection.Contains(item.InstanceId), eligibility == DeliveryStatus.Ready);
                 if (Event.current.type == EventType.MouseDown && Event.current.button == 0 && cell.Contains(Event.current.mousePosition))
                     pressedInventoryId = item.InstanceId;
                 if (GUI.Button(cell, new GUIContent("", ItemTitle(item)), GUIStyle.none) && pressedInventoryId == item.InstanceId)
-                { selectedInventoryId = item.InstanceId; pressedInventoryId = 0; RefreshSkillDetailSelection(item); GUIUtility.ExitGUI(); }
+                {
+                    if (deliveryMode)
+                    {
+                        deliveryFocusId = item.InstanceId;
+                        if (equipment.Delivery != null && !equipment.Delivery.IsPending && deliverySelection.InputReady)
+                            deliverySelection.Toggle(item.InstanceId, eligibility == DeliveryStatus.Ready);
+                    }
+                    else selectedInventoryId = item.InstanceId;
+                    pressedInventoryId = 0; RefreshSkillDetailSelection(item); GUIUtility.ExitGUI();
+                }
             }
             if (inventoryItems.Length == 0) InventoryLabel(new Rect(12, 12, area.width - 40, 60), "武器がありません。敵を倒して武器を拾いましょう。", 20);
             if (rawType == EventType.MouseUp) pressedInventoryId = 0;
@@ -323,35 +488,220 @@ public class HUD : MonoBehaviour
         FillRect(area, new Color(.1f, .125f, .16f));
         InventoryBorder(area, item.IsValid ? RarityColor(item.Rarity) : new Color(.3f, .33f, .38f), 1);
         InventoryGridView.DrawIcon(new Rect(area.x + 8, area.y + 24, 64, 64), item.Definition);
-        InventoryLabel(new Rect(area.x + 8, area.y, area.width - 105, 30), title, 18);
+        InventoryLabel(new Rect(area.x + 8, area.y, area.width - 105, 34), title, 18);
         InventoryLabel(new Rect(area.x + 78, area.y + 30, area.width - 84, 65), item.IsValid ? ItemTitle(item) : "素手", 17);
         bool enabled = GUI.enabled;
         GUI.enabled = enabled && item.IsValid;
-        if (GUI.Button(new Rect(area.xMax - 96, area.y + 3, 90, 28), "外す"))
+        var unequipStyle = new GUIStyle(GUI.skin.button) { fontSize = 16, padding = new RectOffset(4, 4, 1, 1) };
+        if (GUI.Button(new Rect(area.xMax - 96, area.y + 3, 90, 32), "外す", unequipStyle))
         { equipment.EquipWeapon(-1, left); GUIUtility.ExitGUI(); }
         GUI.enabled = enabled;
+    }
+
+    private void DrawCardSkills(ItemInstance item, Rect area)
+    {
+        var badges = InventorySkillIcons.Card(item.Skills, InventorySkillIcons.Action(item.Definition));
+        int count = Mathf.Min(3, badges.Length);
+        float badgeWidth = (area.width - (badges.Length > 3 ? 17 : 0)) / Mathf.Max(1, count);
+        for (int i = 0; i < count; i++)
+        {
+            var badge = badges[i];
+            var rect = new Rect(area.x + i * badgeWidth, area.y, badgeWidth - 1, area.height);
+            if (badge.IsActive) InventoryBorder(rect, new Color(.8f, .55f, .2f), 1);
+            InventorySkillIcons.Draw(new Rect(rect.x + 1, rect.y + 1, 18, 18), badge);
+            if (badge.Count > 1) InventoryLabel(new Rect(rect.x, rect.y + 7, rect.width, 16), "×" + badge.Count, 10);
+        }
+        if (badges.Length > 3) InventoryLabel(new Rect(area.xMax - 18, area.y + 1, 22, 22), "+" + (badges.Length - 3), 11);
     }
 
     private void DrawInventoryDetail(PlayerEquipment equipment, ItemInstance selected, Rect area)
     {
         RefreshSkillDetailSelection(selected);
-        string text = !selected.IsValid ? "左のアイコンを選択してください。新しく拾っても選択は移りません。"
-            : selected.Definition == null ? "個体の武器情報を同期しています……"
-            : BuildInventoryDetails(equipment, selected);
-        FillRect(area, new Color(.08f, .095f, .12f));
-        var style = new GUIStyle(GUI.skin.label) { wordWrap = true, fontSize = 18, richText = false };
-        float contentWidth = area.width - 26;
-        float contentHeight = Mathf.Max(area.height, style.CalcHeight(new GUIContent(text), contentWidth - 4) + 20);
-        skillScroll.y = Mathf.Clamp(skillScroll.y, 0, Mathf.Max(0, contentHeight - area.height));
-        skillScroll = GUI.BeginScrollView(area, skillScroll, new Rect(0, 0, contentWidth, contentHeight), false, true);
-        try { GUI.Label(new Rect(4, 4, contentWidth - 4, contentHeight), text, style); }
+        float half = (area.width - 6) / 2;
+        if (GUI.Toggle(new Rect(area.x, area.y, half, 38), !showInventoryEffects, "性能・技能比較", GUI.skin.button) && showInventoryEffects)
+        { showInventoryEffects = false; GUIUtility.ExitGUI(); }
+        if (GUI.Toggle(new Rect(area.x + half + 6, area.y, half, 38), showInventoryEffects, "効果の詳細", GUI.skin.button) && !showInventoryEffects)
+        { showInventoryEffects = true; GUIUtility.ExitGUI(); }
+        var viewport = new Rect(area.x, area.y + 46, area.width, area.height - 46);
+        FillRect(viewport, new Color(.08f, .095f, .12f));
+        if (!selected.IsValid || selected.Definition == null)
+        {
+            InventoryLabel(new Rect(viewport.x + 10, viewport.y + 10, viewport.width - 20, 70), selected.IsValid
+                ? "個体の武器情報を同期しています……" : "左の武器を選択してください。", 20);
+            return;
+        }
+        float width = viewport.width - 26;
+        if (showInventoryEffects)
+        {
+            float contentHeight = DrawInventoryEffects(selected, width, false);
+            skillScroll.y = Mathf.Clamp(skillScroll.y, 0, Mathf.Max(0, contentHeight - viewport.height));
+            skillScroll = GUI.BeginScrollView(viewport, skillScroll, new Rect(0, 0, width, Mathf.Max(viewport.height, contentHeight)), false, true);
+            try { DrawInventoryEffects(selected, width, true); }
+            finally { GUI.EndScrollView(); }
+            return;
+        }
+        if (!equipment.TryPreviewEquip(selected.InstanceId, previewLeft, out EquipmentPreview after)
+            || !PreviewReady(equipment.CurrentEquipmentPreview) || !PreviewReady(after))
+        {
+            InventoryLabel(new Rect(viewport.x + 10, viewport.y + 10, width, 70), "装備比較を準備中です。所持情報の同期を待ってください。", 20);
+            return;
+        }
+        var before = equipment.CurrentEquipmentPreview;
+        var attack = equipment.GetComponent<PlayerAttack>();
+        System.Func<ItemData, float> interval = attack != null ? attack.GetNormalAttackInterval : (System.Func<ItemData, float>)null;
+        var rows = InventoryComparisonView.Rows(before, after, interval, ItemTitle);
+        var skills = InventoryComparisonView.Skills(before, after);
+        string transition = selected.Definition.UsesTwoHands ? "両手へ装備：現在の左右を解除。1個体で両枠を占有。"
+            : before.UsesTwoHands ? (previewLeft ? "左手" : "右手") + "へ装備：両手武器を解除し、反対は素手。"
+            : (previewLeft ? "左手" : "右手") + "へ装備：反対で装備中の個体なら左右交換。";
+        float height = DrawInventoryComparison(width, rows, skills, transition, false);
+        comparisonScroll.y = Mathf.Clamp(comparisonScroll.y, 0, Mathf.Max(0, height - viewport.height));
+        comparisonScroll = GUI.BeginScrollView(viewport, comparisonScroll, new Rect(0, 0, width, Mathf.Max(viewport.height, height)), false, true);
+        try { DrawInventoryComparison(width, rows, skills, transition, true); }
         finally { GUI.EndScrollView(); }
+    }
+
+    private float DrawInventoryComparison(float width, InventoryComparisonRow[] rows, InventorySkillChange[] skills, string transition, bool draw)
+    {
+        float y = 6;
+        float transitionHeight = WrappedInventoryHeight(transition, width - 16, 17, 32);
+        if (draw) InventoryLabel(new Rect(8, y, width - 16, transitionHeight), transition, 17);
+        y += transitionHeight + 6;
+        string[] headers = { "性能", "現在", "変更後", "増減" };
+        float[] columns = { .29f, .22f, .22f, .27f };
+        DrawComparisonCells(width, y, 32, headers, columns, new Color(.75f, .85f, 1f), draw);
+        y += 34;
+        foreach (var row in rows)
+        {
+            string[] values = { row.Label, row.Before, row.After, row.Delta };
+            float h = ComparisonRowHeight(width, values, columns);
+            DrawComparisonCells(width, y, h, values, columns, row.Same ? new Color(.6f, .65f, .7f) : Color.white, draw, evaluation: row.Evaluation);
+            y += h + 2;
+        }
+        string note = "緑：同種で有利／赤：同種で不利／灰・＝：同値／白：中立。間隔は短い方が有利。↑↓は数値の方向です。HP合計は防具込み装備補正。通常間隔は現在速度を反映。—は占有または照会待ち。異種は優劣を付けません。";
+        float noteHeight = WrappedInventoryHeight(note, width - 16, 15, 40);
+        if (draw) InventoryLabel(new Rect(8, y, width - 16, noteHeight), note, 15);
+        y += noteHeight + 6;
+        if (draw) InventoryLabel(new Rect(8, y, width - 16, 36), "技能比較：手と役割ごとの個数", 20);
+        y += 40;
+        string skillNote = "技能の緑：新規・増加／赤：喪失・減少／灰・＝：共通。同じ効果でも固有と共通は別枠。アクティブの入替は得る・失うを示し、強弱の順位ではありません。両手は左に1回だけ集計。";
+        float skillNoteHeight = WrappedInventoryHeight(skillNote, width - 16, 15, 32);
+        if (draw) InventoryLabel(new Rect(8, y, width - 16, skillNoteHeight), skillNote, 15);
+        y += skillNoteHeight + 6;
+        if (skills.Length == 0)
+        {
+            if (draw) InventoryLabel(new Rect(8, y, width - 16, 32), "両側ともパッシブ・アクティブなし", 17);
+            return y + 44;
+        }
+        foreach (var change in skills)
+        {
+            string label = change.Hand + "／" + InventoryComparisonView.RoleName(change.Role) + "\n" + InventorySkillIcons.Name(change.Badge);
+            string[] values = { label, change.Before == 0 ? "—" : "×" + change.Before, change.After == 0 ? "—" : "×" + change.After, change.State + "\n" + change.Delta };
+            float h = Mathf.Max(56, ComparisonRowHeight(width, values, columns, true));
+            DrawComparisonCells(width, y, h, values, columns, change.Same ? new Color(.6f, .65f, .7f) : Color.white, draw, true, change.Evaluation);
+            if (draw) InventorySkillIcons.Draw(new Rect(7, y + 14, 26, 26), change.Badge);
+            y += h + 4;
+        }
+        string ending = "個数の比較です。実際の効果量は「効果の詳細」で確認してください。";
+        float endingHeight = WrappedInventoryHeight(ending, width - 16, 15, 36);
+        if (draw) InventoryLabel(new Rect(8, y, width - 16, endingHeight), ending, 15);
+        return y + endingHeight + 8;
+    }
+
+    private float WrappedInventoryHeight(string text, float width, int size, float minimum) =>
+        Mathf.Max(minimum, InventoryStyle(size).CalcHeight(new GUIContent(text), width) + 6);
+
+    private float ComparisonRowHeight(float width, string[] values, float[] columns, bool skill = false)
+    {
+        float height = 32;
+        for (int i = 0; i < values.Length; i++)
+            height = Mathf.Max(height, WrappedInventoryHeight(values[i], (width - 8) * columns[i] - (skill && i == 0 ? 32 : 0), skill && i == 0 ? 14 : 17, 32));
+        return height;
+    }
+
+    private static Color ComparisonEvaluationColor(InventoryComparisonEvaluation evaluation) => evaluation == InventoryComparisonEvaluation.Favorable
+        ? new Color(.45f, .95f, .55f) : evaluation == InventoryComparisonEvaluation.Unfavorable ? new Color(1f, .45f, .4f)
+        : evaluation == InventoryComparisonEvaluation.Equal ? new Color(.6f, .65f, .7f) : Color.white;
+
+    private void DrawComparisonCells(float width, float y, float height, string[] values, float[] columns, Color color, bool draw, bool skill = false,
+        InventoryComparisonEvaluation? evaluation = null)
+    {
+        if (!draw) return;
+        FillRect(new Rect(4, y, width - 8, height), new Color(.105f, .12f, .15f));
+        float x = 4;
+        for (int i = 0; i < values.Length; i++)
+        {
+            float w = (width - 8) * columns[i];
+            float inset = skill && i == 0 ? 32 : 0;
+            InventoryLabel(new Rect(x + inset, y, w - inset, height), values[i], skill && i == 0 ? 14 : 17,
+                i >= 2 && evaluation.HasValue ? ComparisonEvaluationColor(evaluation.Value) : color);
+            x += w;
+        }
+    }
+
+    private float DrawInventoryEffects(ItemInstance selected, float width, bool draw)
+    {
+        var definition = selected.Definition;
+        WeaponSecondaryAction action = InventorySkillIcons.Action(definition);
+        float y = 8;
+        float activeHeight = action == WeaponSecondaryAction.None ? 76 : 152;
+        if (draw)
+        {
+            var panel = new Rect(6, y, width - 12, activeHeight);
+            FillRect(panel, new Color(.17f, .135f, .09f));
+            InventoryBorder(panel, new Color(.7f, .48f, .22f), 1);
+            InventoryLabel(new Rect(12, y + 4, width - 24, 34), "アクティブ（右クリック）", 19);
+            if (action == WeaponSecondaryAction.None) InventoryLabel(new Rect(12, y + 40, width - 24, 32), "なし", 18);
+            else
+            {
+                var badge = new InventorySkillBadge(action);
+                InventorySkillIcons.Draw(new Rect(14, y + 48, 44, 44), badge);
+                InventoryLabel(new Rect(66, y + 40, width - 78, 34), InventorySkillIcons.Name(badge), 21);
+                string text = action == WeaponSecondaryAction.GroundSlam
+                    ? $"CD {definition.secondaryActionCooldown:0.##}秒 ／ 前方 {definition.slamAngle:0.#}度\n地上射程 {definition.slamRange:0.##}m（空中は開始高度で拡大）"
+                    : $"持続 {definition.spinDuration:0.##}秒 ／ CD {definition.secondaryActionCooldown:0.##}秒\n射程 {definition.spinRange:0.##}m";
+                InventoryLabel(new Rect(66, y + 80, width - 78, 66), text, 17);
+            }
+        }
+        y += activeHeight + 12;
+        string passiveNote = "同じ効果は ×個数。説明は1個分です。固有と共通の内訳を分けて表示します。";
+        float passiveNoteHeight = WrappedInventoryHeight(passiveNote, width - 16, 16, 36);
+        if (draw) InventoryLabel(new Rect(8, y, width - 16, passiveNoteHeight), passiveNote, 16);
+        y += passiveNoteHeight + 6;
+        foreach (var role in new[] { InventorySkillRole.Innate, InventorySkillRole.Common })
+        {
+            if (draw) InventoryLabel(new Rect(8, y, width - 16, 36), InventoryComparisonView.RoleName(role)
+                + (role == InventorySkillRole.Common ? "（" + selected.Skills.CommonCount + "枠）" : ""), 20);
+            y += 40;
+            var badges = InventorySkillIcons.Passives(selected.Skills, role);
+            if (badges.Length == 0)
+            {
+                if (draw) InventoryLabel(new Rect(12, y, width - 24, 30), "なし／未設定", 17);
+                y += 34;
+            }
+            foreach (var badge in badges)
+            {
+                string description = InventorySkillIcons.Description(badge);
+                float descriptionHeight = InventoryStyle(17).CalcHeight(new GUIContent(description), width - 82) + 10;
+                float h = Mathf.Max(84, 40 + descriptionHeight);
+                if (draw)
+                {
+                    FillRect(new Rect(6, y, width - 12, h), new Color(.105f, .125f, .15f));
+                    InventorySkillIcons.Draw(new Rect(14, y + 12, 40, 40), badge);
+                    InventoryLabel(new Rect(64, y, width - 76, 36), InventorySkillIcons.Name(badge) + " ×" + badge.Count, 20);
+                    InventoryLabel(new Rect(64, y + 40, width - 76, descriptionHeight), description, 17);
+                }
+                y += h + 6;
+            }
+            y += 8;
+        }
+        return y + 12;
     }
 
     private void RefreshSkillDetailSelection(ItemInstance selected)
     {
         ulong id = selected.IsValid ? selected.InstanceId : 0;
-        if (skillDetailId != id) { skillDetailId = id; skillScroll = Vector2.zero; }
+        if (skillDetailId != id) { skillDetailId = id; skillScroll = comparisonScroll = Vector2.zero; }
     }
 
     private void RefreshInventorySnapshot(PlayerEquipment equipment)
@@ -359,7 +709,7 @@ public class HUD : MonoBehaviour
         if (inventoryOwner != equipment)
         {
             selectedInventoryId = 0;
-            inventoryScroll = skillScroll = Vector2.zero;
+            inventoryScroll = skillScroll = comparisonScroll = Vector2.zero;
             skillDetailId = 0;
             inventorySort = InventoryGridSort.Rarity;
         }
@@ -371,101 +721,34 @@ public class HUD : MonoBehaviour
         if (!inventoryItems.Any(item => item.InstanceId == selectedInventoryId)) selectedInventoryId = 0;
     }
 
-    private string BuildInventoryDetails(PlayerEquipment equipment, ItemInstance selected)
-    {
-        var definition = selected.Definition;
-        var text = new StringBuilder();
-        text.Append(InventoryGridView.KindName(definition)).Append(definition.UsesTwoHands ? " ／ 両手占有\n" : " ／ 片手\n");
-        text.Append($"攻撃倍率 {FormatMultiplier(selected.AttackMultiplier)}　盾軽減率 {FormatReduction(DisplayedReduction(selected))}　HP補正 {Signed(selected.MaxHpBonus)}\n");
-        if (definition.normalAttackIntervalOverride > 0 && !float.IsInfinity(definition.normalAttackIntervalOverride))
-            text.Append($"通常の基本間隔 {definition.normalAttackIntervalOverride:0.###}秒（攻撃速度補正前）\n");
-        else text.Append("通常攻撃間隔：本人設定に従う\n");
-        text.AppendLine(ActiveDescription(definition));
-        text.AppendLine();
-        if (equipment.TryPreviewEquip(selected.InstanceId, previewLeft, out EquipmentPreview after)
-            && PreviewReady(equipment.CurrentEquipmentPreview) && PreviewReady(after))
-        {
-            var before = equipment.CurrentEquipmentPreview;
-            text.Append("装備比較　現在 → 変更後（").Append(definition.UsesTwoHands ? "両手" : previewLeft ? "左手へ" : "右手へ").AppendLine("）");
-            if (definition.UsesTwoHands) text.AppendLine("現在の左右装備を解除し、この1個体で両手を占有します。");
-            else if (before.UsesTwoHands) text.AppendLine("両手武器を解除し、指定した手のみ装備。反対の手は素手です。");
-            else text.AppendLine("反対の手で装備中の個体を指定した場合は、左右の装備を交換します。");
-            text.Append($"装備HP補正合計 {Signed(before.TotalMaxHp)} → {Signed(after.TotalMaxHp)}（差 {Signed(after.TotalMaxHp - before.TotalMaxHp)}）\n");
-            text.Append($"合成盾軽減率 {FormatReduction(before.DamageReductionRate)} → {FormatReduction(after.DamageReductionRate)}\n");
-            text.AppendLine("合計HPは防具を含む装備補正のみ。本人の基礎HPは含みません。");
-            text.AppendLine("矢印は変更前→変更後。数値の増減は異種武器の優劣ではありません。");
-            AppendHandComparison(text, before, after, true);
-            AppendHandComparison(text, before, after, false);
-        }
-        else text.AppendLine("装備比較を準備中です。所持情報の同期を待ってください。");
-        text.AppendLine();
-        text.AppendLine("選択個体のパッシブ（保存済みの個体情報）");
-        text.Append(WeaponSkillDisplay.Build(selected.Skills));
-        return text.ToString();
-    }
-
-    private static void AppendHandComparison(StringBuilder text, EquipmentPreview before, EquipmentPreview after, bool left)
-    {
-        text.AppendLine();
-        text.AppendLine(left ? "【左手】" : "【右手】");
-        text.Append(PreviewHandName(before, left)).Append(" → ").AppendLine(PreviewHandName(after, left));
-        text.Append("攻撃倍率 ").Append(PreviewMultiplier(before, left)).Append(" → ").AppendLine(PreviewMultiplier(after, left));
-        text.Append("HP補正 ").Append(PreviewHp(before, left)).Append(" → ").AppendLine(PreviewHp(after, left));
-        text.Append("盾軽減率 ").Append(PreviewReduction(before, left)).Append(" → ").AppendLine(PreviewReduction(after, left));
-        text.Append("固有技 ").Append(PreviewActive(before, left)).Append(" → ").AppendLine(PreviewActive(after, left));
-        text.Append("パッシブ ").Append(PreviewSkills(before, left)).Append(" → ").AppendLine(PreviewSkills(after, left));
-    }
-
     private static bool PreviewReady(EquipmentPreview value) =>
         (value.Hands.LeftInstanceId == 0 || value.Left.IsValid && value.Left.Definition != null)
         && (value.Hands.RightInstanceId == 0 || value.Right.IsValid && value.Right.Definition != null);
 
-    private static string PreviewHandName(EquipmentPreview value, bool left) => !value.IsAttackHandEnabled(left)
-        ? "両手武器が占有（補正は左欄に1回）" : value.IsBareHand(left) ? "素手" : ItemTitle(value.GetWeaponInstance(left));
-    private static string PreviewMultiplier(EquipmentPreview value, bool left) => value.IsAttackHandEnabled(left)
-        ? FormatMultiplier(value.GetAttackMultiplier(left)) : "—";
-    private static string PreviewHp(EquipmentPreview value, bool left) => value.IsAttackHandEnabled(left)
-        ? Signed(value.GetWeaponInstance(left).MaxHpBonus) : "—";
-    private static string PreviewReduction(EquipmentPreview value, bool left) => value.IsAttackHandEnabled(left)
-        ? FormatReduction(DisplayedReduction(value.GetWeaponInstance(left))) : "—";
-    private static string PreviewActive(EquipmentPreview value, bool left) => value.IsAttackHandEnabled(left)
-        ? ActiveName(value.GetWeaponInstance(left).Definition) : "左欄と同じ個体";
-    private static string PreviewSkills(EquipmentPreview value, bool left)
-    {
-        if (!value.IsAttackHandEnabled(left)) return "左欄と同じ個体（加算しない）";
-        var item = value.GetWeaponInstance(left);
-        if (!item.IsValid) return "なし";
-        // 名前と重複数は既存の表示ヘルパーから取得。性能量の独自合算はしない。
-        string[] lines = WeaponSkillDisplay.Build(item.Skills).Split('\n');
-        return string.Join(" / ", lines.Take(3).Select(line => line.TrimEnd('\r')));
-    }
-
     private static string Signed(float value) => value.ToString("+0.###;-0.###;0", CultureInfo.InvariantCulture);
-    private static string ActiveName(ItemData definition) => definition == null ? "なし"
-        : definition.HasGroundSlam ? "叩きつけ（地上・空中）" : definition.HasSpinAttack ? "回転斬り" : "なし";
-    private static string ActiveDescription(ItemData definition)
-    {
-        if (definition.HasGroundSlam)
-            return $"固有アクティブ：{ActiveName(definition)}\nCD {definition.secondaryActionCooldown:0.##}秒 ／ 地上射程 {definition.slamRange:0.##}m ／ 前方 {definition.slamAngle:0.#}度\n空中は開始高度に応じて射程拡大。";
-        if (definition.HasSpinAttack)
-            return $"固有アクティブ：回転斬り\n持続 {definition.spinDuration:0.##}秒 ／ CD {definition.secondaryActionCooldown:0.##}秒 ／ 射程 {definition.spinRange:0.##}m";
-        return "固有アクティブ：なし";
-    }
 
     private static string ItemTitle(ItemInstance item) => item.Definition != null
         ? ItemName(item.Definition) + " ［" + RarityLabel(item.Rarity) + "］" : "武器情報を同期中……";
 
     private void InventoryLabel(Rect rect, string text, int size, Color? color = null)
     {
-        if (!inventoryLabelStyles.TryGetValue(size, out GUIStyle style))
-        {
-            style = new GUIStyle(GUI.skin.label) { fontSize = size, wordWrap = true, richText = false, padding = new RectOffset(4, 4, 2, 2) };
-            SetLabelColor(style, Color.white);
-            inventoryLabelStyles.Add(size, style);
-        }
+        var style = InventoryStyle(size);
         Color previous = GUI.color;
         try { GUI.color = color ?? Color.white; GUI.Label(rect, text, style); }
         finally { GUI.color = previous; }
+    }
+
+    private GUIStyle InventoryStyle(int size)
+    {
+        if (!inventoryLabelStyles.TryGetValue(size, out GUIStyle style))
+        {
+            style = new GUIStyle(GUI.skin.label) { fontSize = size, wordWrap = size != 10, richText = false,
+                padding = size == 10 ? new RectOffset(0, 0, 0, 0) : new RectOffset(4, 4, 2, 2) };
+            if (size == 10) style.alignment = TextAnchor.LowerRight;
+            SetLabelColor(style, Color.white);
+            inventoryLabelStyles.Add(size, style);
+        }
+        return style;
     }
 
     private static void InventoryBorder(Rect rect, Color color, float thickness)
@@ -541,6 +824,7 @@ public class HUD : MonoBehaviour
         rightLabel = NewText("Right Weapon");
         hint = NewText("Inventory Hint");
         crosshair = NewText("Crosshair");
+        deliveryHint = NewText("Delivery Hint");
         guardianLabel = NewText("Guardian Status");
         Place(waveText, .5f, 1, 0, -24, 600, 40, 28, TextAlignmentOptions.Center);
         Place(fortressText, .5f, 1, 0, -72, 600, 40, 26, TextAlignmentOptions.Center);
@@ -560,6 +844,8 @@ public class HUD : MonoBehaviour
         Place(messageText, .5f, 0, 0, 300, 1000, 100, 28, TextAlignmentOptions.Center);
         Place(resultText, .5f, .5f, 0, 0, 1000, 200, 44, TextAlignmentOptions.Center);
         Place(crosshair, .5f, .5f, 0, 0, 24, 24, 24, TextAlignmentOptions.Center);
+        Place(deliveryHint, .5f, .5f, 0, -44, 520, 46, 24, TextAlignmentOptions.Center);
+        deliveryHint.enabled = false;
         crosshair.text = "+";
         playerBar = MakeBar("Player HP", new Vector2(0, 0), new Vector2(32, 288), 400);
         fortressBar = MakeBar("Fortress HP", new Vector2(.5f, 1), new Vector2(0, -124), 480);

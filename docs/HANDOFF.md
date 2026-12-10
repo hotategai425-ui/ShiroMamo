@@ -1,6 +1,36 @@
 # ShiroMamo 引き継ぎ
 
-更新日 2026-12-09
+更新日 2026-12-10
+
+## 2026-12-10 保存時点
+
+ユーザー指示でGRID02（skill図形/短い比較表/色分け/配置）とDELIVERY01を保存。全予約返却、現在全製品ソースの統合Roslyn成功（Logs/CodexDeliveryUIIntegratedRoslyn.log）。比較色14/GRID02 30/納品基礎16・静的4/UI19は純managed・コード照合であり実GUI/IL/RPCとは区別。納品/新レイアウトのユーザー実操作受入はまだ未報告。次回は回収中E・保護/一括/HP不足と満タンEXP/選択競合/相棒同時納品を試遊。favorite寿命は未決定、既存保持挙動のまま。共有HUDへ変更が重なっており、完成したUI・納品の更新としてまとめてコミットする。
+
+## DELIVERY-01 不要武器の砦納品（実装・コンパイル済み、試遊待ち）
+
+全予約返却。変更PlayerEquipment/Fortress/GameInput/HUD、新規DeliveryController.cs/meta・DeliverySettings.cs/meta・Resources/Progression/DeliverySettings.asset/meta・DeliveryInventoryView.cs/meta。既存GRID02/色差分保持。Owner E→Host ticket開設、Collect/生存/同Manager砦/5m外接bounds/実砦視線を確認。Inventory/block/cursor既存口で本人のみ抑止、phase終了/死亡/選択/閉じ等で終了。納品中装備/favorite/Drop UI無効、通常mode不変。
+
+Host設定をOwner配布し開設sessionへsnapshot、初期距離5/上限256/HP・EXP各5/15/40。プレビューは現HPへ追従、全IDの所持/装備/favorite/重複/上限等を確定時再検証、無効1件で全拒否、単調requestId再送で二重消費なし。全消費後1種報酬、HP不足は全品修理/余剰破棄、満HPは共有EXP。死砦修理なし、EXP加算不能や不正設定は消費前拒否。UIは複数IDチェック/保護錠/Common一括/previewと確定結果、上限超truncateなし。level再入後も確定結果をメッセージに残す。
+
+基礎独立Roslyn・純managed16/静的4（Logs/delivery-roslyn.log、delivery-check.log、delivery-static-check.log）、UI接続後全現source Roslyn成功・managed19（Logs/CodexDeliveryUIVerified.txt）。司令塔は保存値/diff/log照合のみ。実E/5m視線/GUI・チェック/実消費・回復・EXPと選択/phase終了/閉じ後結果/RPC・2人同時/Relay/Buildは未確認。納品以外性能/装備/drop/favorite寿命不変。コミットpushなし。
+
+基礎最小案で新規DeliveryController/DeliverySettings.cs各meta・Resources/Progression/DeliverySettings.asset/metaを予約確定。PlayerEquipment Awake付与、PlayerStats/Prefab編集不要。距離は砦bounds表面から3D5m、開設時Host視線検証・確定時向き不要。ticket/requestIdと全件検証の原子batch、無効混入全拒否。設定request上限256は安全制限として表示し切捨て消費しない。UI追加DeliveryInventoryView.cs/meta予約、納品中だけ装備/favorite/Drop無効で通常mode維持。確定報酬はHost現HP、previewは見込み。
+
+回収中、砦を向き距離5m以内でE、照準付近案内。距離/レートInspector調整可。本人だけ既存持ち物を納品モードで開き操作/視点抑止、回収時計継続、Esc/閉じる/Collect終了/全体選択で閉じる。個体ID複数選択、装備/favorite除外、非保護Common一括選択。確定時Hostがphase/距離/所持/装備/favoriteを再検証し一度だけ消費・報酬。砦HP不足なら全選択を修理へ（上限切捨て）、満タンなら共有EXP、バッチ中切替なし。仮rate C5/R15/E40 HP/EXP。プレビューは砦HP変化へ追従し選択全消費と実回復量を明示。共有EXPは既存選択/全停止へ接続。
+
+基礎予約PlayerEquipment.cs/Fortress.cs/GameInput.cs、新規納品Controller/設定・状態cs/metaと調整asset必要分。必要時PlayerStatsのOwner付与1箇所のみ事前報告。UI予約HUD.cs持ち物/照準案内と必要時InventoryGridViewの選択印だけ、新表示helper必要なら報告。UIは複数選択ID/プレビュー表示、独自報酬式/消費/phase制御なし。基礎は実API/距離と照準の検証/一括再入防止/入力競合とfavorite保護を先に報告。既存GRID02/比較色差分保持、favorite寿命は今回変更しない。装備/drop/戦闘/波/性能変更なし、納品だけ追加。コンパイルと局所保護・バッチ報酬・ID・同時要求/画面競合確認、全回帰/画像/Unity復旧なし。実GUI・2PC未確認は区別、コミットpushなし。
+
+## INVENTORY-GRID-02 アイコン・比較表・装備配置（実装・コンパイル済み、試遊待ち）
+
+全予約返却。変更PlayerAttack.cs（通常間隔照会API/実攻撃共用）、HUD.cs/InventoryGridView.cs、新規InventorySkillIcons.cs/meta・InventoryComparisonView.cs/meta。カード縦pitch132/セル96×124・FHD9列可視行、実3passive/2active形状アイコン・最大3種類/+n/重複×数、active金枠。右は比較/効果詳細タブ、短い現在→変更後表/役割別技能差分。実preview/通常間隔API/SkillSettings/定義値を参照し性能変更なし。基礎のnull素手照会と同期欠損を区別。装備枠直下ボタンとID要求/favorite/sortを保持。
+
+基礎は独立固定UI版のRoslynとAPI4確認（Logs/normal-interval-roslyn.log、normal-interval-check.log）。完成UI側で新規含む現全C# Roslyn成功、純managed30条件成功（Logs/CodexInventoryGrid2UIVerified.txt）：137sort/ID/可視範囲/投影、技能種類個数/役割差分/2H/表値/座標等。司令塔はdiff/log照合のみ。Unity実ピクセル/×数・図形・星識別/文字と長文/実操作タブscroll・装備/favorite RPC/速度反映/Netcode・2PC・Build未確認。favorite寿命は未決定のまま、納品/性能/drop変更なし。コミットpushなし。
+
+UI追加予約InventorySkillIcons.cs/meta・InventoryComparisonView.cs/metaを確定。右詳細は比較/効果タブ、短い表と役割別の得る/失う/共通を分離。基礎予定API PlayerAttack.GetNormalAttackInterval(ItemData)は本人速度/近接下限込み、null素手、通常実処理も共用。実在照合後UI接続。
+
+現グリッド試遊後のユーザー明示承認。現実装パッシブPoison/Pierce/Reflect、アクティブGroundSlam/Spinだけ対象。専用素材未検出、既存コード描画の形状アイコンを拡張。カードは最大3種程度と超過+n/重複×数、詳細はアイコン+短名効果で固有/共通/active区別。active別枠は実定義から期間/射程/CD。右固定の短い性能表（項目/現在/変更後）と増減矢印、同値控えめ。異種の倍率差は優劣色を付けない。スキル比較は役割別に得る/失う/共通、2Hは両手解除/重複集計に配慮。FHD左grid右装備詳細、装備枠直下に対応ボタン、2H統合。既存並順/favorite/ID選択/scroll維持。
+
+着手前statusクリーン。UI予約HUD.cs持ち物部分/InventoryGridView.cs、新規スキルアイコン・比較表示ヘルパーcs/meta必要分。基礎予約はPlayerAttack.csの副作用なし通常間隔照会APIだけ（不足時に限定）。実攻撃と同じPlayerStats.GetAttackInterval+武器override/fallbackを利用しUIへ仮値を複写しない。PlayerEquipment/個体形式/favorite寿命/性能/drop/戦闘/scene/設定は変更しない。納品/新スキルなし。最小設計/API案を報告し実在後接続。コンパイルと100超ID/種類個数/投影表/画面寸法局所確認、全回帰/大量画像/Unity復旧なし、実GUI/RPCは試遊へ。コミットpushなし。
 
 ## INVENTORY-GRID-01 グリッド持ち物UI（実装・コンパイル済み、試遊待ち）
 

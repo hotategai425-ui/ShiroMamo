@@ -10,6 +10,7 @@ public enum InventoryWeaponKind { Sword, Book, Shield, Greatsword, Hammer, Unkno
 public static class InventoryGridView
 {
     public const float CellPitch = 104f;
+    public const float RowPitch = 132f;
 
     public static InventoryWeaponKind Kind(ItemData item)
     {
@@ -49,10 +50,10 @@ public static class InventoryGridView
     }
 
     public static int Columns(float width) => Mathf.Max(1, Mathf.FloorToInt((width - 20f) / CellPitch));
-    public static float ContentHeight(int count, int columns) => Mathf.CeilToInt(count / (float)Mathf.Max(1, columns)) * CellPitch;
-    public static int FirstVisible(float scroll, int columns) => Mathf.Max(0, Mathf.FloorToInt(scroll / CellPitch)) * Mathf.Max(1, columns);
+    public static float ContentHeight(int count, int columns) => Mathf.CeilToInt(count / (float)Mathf.Max(1, columns)) * RowPitch;
+    public static int FirstVisible(float scroll, int columns) => Mathf.Max(0, Mathf.FloorToInt(scroll / RowPitch)) * Mathf.Max(1, columns);
     public static int LastVisible(float scroll, float height, int columns, int count) => Mathf.Min(count,
-        (Mathf.Max(0, Mathf.FloorToInt((scroll + height) / CellPitch)) + 1) * Mathf.Max(1, columns));
+        (Mathf.Max(0, Mathf.FloorToInt((scroll + height) / RowPitch)) + 1) * Mathf.Max(1, columns));
 
     public static void DrawIcon(Rect area, ItemData definition)
     {

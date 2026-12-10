@@ -43,6 +43,11 @@ public partial class PlayerAttack : NetworkBehaviour
         stats = GetComponent<PlayerStats>();
     }
 
+    // Seconds between ordinary attacks at the current player speed; null uses the saved bare-hand fallback.
+    // This is a read-only preview, not remaining cooldown or permission to attack with that hand.
+    public float GetNormalAttackInterval(ItemData weapon)
+        => stats.GetAttackInterval(weapon != null ? weapon.GetNormalAttackInterval(attackInterval) : attackInterval, weapon);
+
     private void Update()
     {
         if (IsSpawned && IsServer) TickGroundSlam();
@@ -93,7 +98,7 @@ public partial class PlayerAttack : NetworkBehaviour
         double now = Time.timeAsDouble;
         ref double next = ref (leftHand ? ref localNextLeftAttack : ref localNextRightAttack);
         if (now < next) return 0;
-        next = now + stats.GetAttackInterval(weapon != null ? weapon.GetNormalAttackInterval(attackInterval) : attackInterval, weapon);
+        next = now + GetNormalAttackInterval(weapon);
         if (leftHand && stats.Equipment.UsesTwoHandedWeapon) localPrimaryEndsAt = now + stats.GetSwingDuration(weapon);
         int id = ++nextAttackId;
         AttackRpc(leftHand, aim, id);
@@ -125,7 +130,7 @@ public partial class PlayerAttack : NetworkBehaviour
 
         bool melee = weapon != null && !projectile;
         lastAccepted = attackId;
-        nextAttack = now + stats.GetAttackInterval(weapon != null ? weapon.GetNormalAttackInterval(attackInterval) : attackInterval, weapon);
+        nextAttack = now + GetNormalAttackInterval(weapon);
         if (projectile)
         {
             // 球を壁の向こうに出さないよう、プレイヤーの横から発射する。

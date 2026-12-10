@@ -1,6 +1,18 @@
 # ShiroMamo 現行技術仕様
 
-更新日 2026-12-09 / 版 0.53
+更新日 2026-12-10 / 版 0.55
+
+## DELIVERY-01 砦納品（実装・試遊待ち）
+
+PlayerEquipment.DeliveryはAwake付与のDeliveryController。EはCollectのみ、砦外接boundsへの3D距離5m近似と実砦Raycastで開設、Host ticket/設定snapshot。IsOpen/IsOpening/IsPending/CanOpenPrompt、GetEligibility/GetEligibleCommonIds/Preview/Submit/LastResult/SessionTicket/PendingRequestId公開。確定は向き再要求せずphase/距離/生存/同砦/所持・装備・favorite再検証。複数ID全検証→全削除→修理or既存共有EXP、無効混入/重複/上限/不正レートは全拒否、ticket/requestIdで再消費防止。HP判定はbatch開始1回、回復上限clip/余剰EXPなし。Fortress.ServerRepairはHost・生存砦のみ。成功応答はEXP選択再入より先、消費前に受給者/有限EXP増分も検証。
+
+Resources/Progression/DeliverySettings.assetで距離5/上限256/HP・EXP各C5R15E40を調整、開設中設定は固定snapshot・HPはlive。Inventory納品modeで本人操作/視点抑止・相棒/時計不変、Esc/閉じる/I/Creator/死亡/Collect終了/共有停止で閉じる。HUD同gridにID複数選択/保護理由/Common一括/修理十字・EXP結晶/HPと見込み・結果。納品中装備/favorite/Drop操作無効、通常mode維持。全現sourceコンパイル/局所数値のみ成功、Unity/RPC未確認。
+
+## INVENTORY-GRID-02 スキル図形と短い比較表（実装・試遊待ち）
+
+InventorySkillIconsはPoison/Pierce/ReflectとGroundSlam/Spinのみ表示、カード最大3種類/+n・同種×数、active金枠。詳細は固有passive/Common/activeを区別、1個分説明をWeaponSkillSettingsから取得し非線形効果を独自合算しない。比較はEquipmentPreview由来の性能/現在/変更後/差分と手・役割別技能新規/喪失/共通。2H右無効/同名別ID/定義同期待ちを区別し異種の単純優劣色なし。
+
+PlayerAttack.GetNormalAttackInterval(ItemData)はnull素手、実serialized fallback/overrideとPlayerStats速度・振り下限を共用。Owner/Host実攻撃も同APIで性能不変。右詳細は比較/効果タブ・独立scroll、カード96×124/縦pitch132/9列で可視行描画。装備枠直下の操作と個体ID・sort/favorite維持。全製品C#コンパイルとmanaged30条件のみ確認、実GUI/RPC未確認。旧グリッド詳細の長文表示は本節で更新。
 
 ## INVENTORY-GRID-01 持ち物グリッド（実装・試遊待ち）
 

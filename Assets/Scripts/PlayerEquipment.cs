@@ -1,5 +1,6 @@
 using Unity.Netcode;
 using UnityEngine;
+using System.Collections.Generic;
 
 public struct HandEquipmentState : INetworkSerializable, System.IEquatable<HandEquipmentState>
 {
@@ -16,6 +17,15 @@ public class PlayerEquipment : NetworkBehaviour
     private NetworkList<ulong> favorites;
     private NetworkVariable<HandEquipmentState> hands = new();
     private NetworkVariable<int> armorIndex = new NetworkVariable<int>(-1);
+    private NetworkVariable<DeliveryConfig> deliveryConfig = new(default, NetworkVariableReadPermission.Owner);
+    private NetworkVariable<DeliverySession> deliverySession = new(default, NetworkVariableReadPermission.Owner);
+    private ulong nextDeliveryTicket, lastDeliveryOpen, lastDeliveryRequest;
+    private bool processingDelivery;
+    private DeliveryResult lastDeliveryResult;
+    public DeliveryController Delivery { get; private set; }
+    public DeliverySession CurrentDeliverySession => deliverySession.Value;
+    public DeliveryConfig CurrentDeliveryConfig => deliverySession.Value.Active ? deliverySession.Value.Config : deliveryConfig.Value;
+    public DeliveryResult LastDeliveryResult => lastDeliveryResult;
 
     private GameObject leftVisual;
     private GameObject rightVisual;
@@ -24,7 +34,7 @@ public class PlayerEquipment : NetworkBehaviour
     private Transform visualParent;
 
     public bool IsInventoryOpen { get; private set; }
-    public bool IsControlBlocked => IsInventoryOpen || CreatorMode.IsOpenFor(this)
+    public bool IsControlBlocked => IsInventoryOpen || deliverySession.Value.Active || Delivery != null && Delivery.IsOpening || CreatorMode.IsOpenFor(this)
         || GetComponent<PlayerStats>().IsTeamLevelUpPaused;
     public int WeaponCount => weapons == null ? 0 : weapons.Count;
     public ItemData RightWeapon => GetInventoryWeapon(GetEquippedWeaponIndex(false));
@@ -76,17 +86,26 @@ public class PlayerEquipment : NetworkBehaviour
     {
         weapons = new NetworkList<ItemInstance>();
         favorites = new NetworkList<ulong>(null, NetworkVariableReadPermission.Owner, NetworkVariableWritePermission.Server);
+        Delivery = GetComponent<DeliveryController>();
+        if (Delivery == null) Delivery = gameObject.AddComponent<DeliveryController>();
     }
 
     private void Update()
     {
+        if (IsSpawned && IsServer) UpdateDeliveryServer();
         if (!IsSpawned || !IsOwner) return;
         if (GetComponent<PlayerStats>().IsTeamLevelUpPaused) { CloseInventory(); return; }
+        if (Delivery.IsOpen || Delivery.IsOpening)
+        {
+            if (GameInput.InventoryPressed || GameInput.CancelPressed || GetComponent<PlayerStats>().IsDead) CloseInventory();
+            return;
+        }
         if (GameInput.InventoryPressed && !CreatorMode.IsOpenFor(this)) IsInventoryOpen = !IsInventoryOpen;
         if (GameInput.CancelPressed || GetComponent<PlayerStats>().IsDead) CloseInventory();
     }
 
-    public void CloseInventory() => IsInventoryOpen = false;
+    public void CloseInventory() { IsInventoryOpen = false; if (Delivery != null) Delivery.Close(); }
+    internal void SetDeliveryInventoryOpen(bool open) => IsInventoryOpen = open;
 
     public int GetEquippedWeaponIndex(bool leftHand) => FindWeapon(leftHand ? hands.Value.LeftInstanceId : hands.Value.RightInstanceId);
 
@@ -285,6 +304,137 @@ public class PlayerEquipment : NetworkBehaviour
         RemoveVisual(ref leftVisual);
         RemoveVisual(ref rightVisual);
         visualParent = null;
+    }
+
+    private void UpdateDeliveryServer()
+    {
+        var settings = DeliverySettings.Load();
+        var config = settings != null ? settings.Snapshot() : default;
+        if (!config.Equals(deliveryConfig.Value)) deliveryConfig.Value = config;
+        var session = deliverySession.Value;
+        if (!session.Active) return;
+        var fortress = Fortress.For(NetworkManager);
+        var status = DeliveryContext(fortress, session.Config);
+        if (status == DeliveryStatus.Ready && fortress.NetworkObjectId != session.FortressId) status = DeliveryStatus.NoFortress;
+        if (status != DeliveryStatus.Ready) { session.Active = false; session.Status = status; deliverySession.Value = session; }
+    }
+
+    internal DeliveryStatus DeliveryContext(Fortress fortress, DeliveryConfig config)
+    {
+        var player = GetComponent<PlayerStats>(); var wave = WaveManager.Instance;
+        if (!IsSpawned || !player.IsSpawned || player.NetworkManager != NetworkManager || player.IsDead) return DeliveryStatus.Dead;
+        if (wave == null || wave.NetworkManager != NetworkManager || wave.Phase != GamePhase.Collect) return DeliveryStatus.NotCollect;
+        if (player.IsGamePaused) return DeliveryStatus.Paused;
+        if (fortress == null || !fortress.IsSpawned || fortress.CurrentHp <= 0 || fortress.NetworkManager != NetworkManager) return DeliveryStatus.NoFortress;
+        if (!config.IsValid) return DeliveryStatus.InvalidSettings;
+        return fortress.DeliveryDistance(transform.position) <= config.Distance ? DeliveryStatus.Ready : DeliveryStatus.TooFar;
+    }
+
+    public DeliveryStatus GetDeliveryEligibility(ulong id) => DeliveryRules.Protection(FindWeapon(id) >= 0,
+        hands.Value.LeftInstanceId == id || hands.Value.RightInstanceId == id, IsFavorite(id));
+
+    internal DeliveryPreview PreviewDelivery(IReadOnlyList<ulong> ids, Fortress fortress, DeliveryConfig config)
+    {
+        var status = DeliveryContext(fortress, config);
+        if (status != DeliveryStatus.Ready) return new DeliveryPreview { Status = status };
+        status = DeliveryRules.ValidateIds(ids, config.MaxBatchSize, GetDeliveryEligibility);
+        if (status != DeliveryStatus.Ready) return new DeliveryPreview { Status = status, Count = ids != null ? ids.Count : 0 };
+        float hp = fortress.CurrentHp, maximum = fortress.MaxHp;
+        bool repair = hp < maximum; double offered = 0;
+        foreach (var id in ids)
+        {
+            offered += config.Rate(GetInventoryInstance(FindWeapon(id)).Rarity, repair);
+        }
+        var preview = DeliveryRules.Reward(hp, maximum, offered, ids.Count);
+        if (preview.CanSubmit && preview.Reward == DeliveryReward.Experience
+            && !DeliveryRules.CanAddExperience(GetComponent<PlayerStats>().Exp, preview.Experience))
+            preview.Status = DeliveryStatus.InvalidSettings;
+        return preview;
+    }
+
+    internal void RequestDeliveryOpen(ulong openId, Vector3 direction)
+    { if (IsSpawned && IsOwner) OpenDeliveryRpc(openId, direction); }
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+    private void OpenDeliveryRpc(ulong openId, Vector3 direction)
+    {
+        if (openId == 0 || openId <= lastDeliveryOpen) return;
+        lastDeliveryOpen = openId;
+        var config = deliveryConfig.Value; var fortress = Fortress.For(NetworkManager);
+        var status = DeliveryContext(fortress, config);
+        if (status == DeliveryStatus.Ready && !DeliveryController.SeesFortress(this, fortress, config, direction)) status = DeliveryStatus.NotLooking;
+        if (status == DeliveryStatus.Ready && (CreatorMode.IsOpenFor(this) || nextDeliveryTicket == ulong.MaxValue)) status = DeliveryStatus.Busy;
+        deliverySession.Value = new DeliverySession { Active = status == DeliveryStatus.Ready, Status = status,
+            OpenRequestId = openId, Ticket = status == DeliveryStatus.Ready ? ++nextDeliveryTicket : 0,
+            FortressId = fortress != null ? fortress.NetworkObjectId : 0, Config = config };
+    }
+    internal void RequestDeliveryClose(ulong openId)
+    { if (IsSpawned && IsOwner) CloseDeliveryRpc(openId); }
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+    private void CloseDeliveryRpc(ulong openId)
+    {
+        if (openId > lastDeliveryOpen) lastDeliveryOpen = openId;
+        var session = deliverySession.Value;
+        if (session.OpenRequestId != openId) return;
+        session.Active = false; session.Status = DeliveryStatus.Closed; deliverySession.Value = session;
+    }
+
+    internal void RequestDeliverySubmit(ulong ticket, ulong requestId, ulong[] ids)
+    { if (IsSpawned && IsOwner) SubmitDeliveryRpc(ticket, requestId, ids); }
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+    private void SubmitDeliveryRpc(ulong ticket, ulong requestId, ulong[] ids)
+    {
+        if (!DeliveryRules.IsNewRequest(requestId, lastDeliveryRequest))
+        {
+            DeliveryResultRpc(lastDeliveryResult.RequestId == requestId && lastDeliveryResult.Ticket == ticket
+                ? lastDeliveryResult : new DeliveryResult { Ticket = ticket, RequestId = requestId, Status = DeliveryStatus.InvalidSession });
+            return;
+        }
+        lastDeliveryRequest = requestId;
+        var result = new DeliveryResult { Ticket = ticket, RequestId = requestId, Status = DeliveryStatus.InvalidSession };
+        var session = deliverySession.Value;
+        if (processingDelivery) result.Status = DeliveryStatus.Busy;
+        else if (session.Active && session.Ticket == ticket)
+        {
+            var fortress = Fortress.For(NetworkManager);
+            if (fortress != null && fortress.NetworkObjectId == session.FortressId)
+            {
+                var preview = PreviewDelivery(ids, fortress, session.Config);
+                // Spawned server PlayerStats registered with TeamProgression in OnNetworkSpawn.
+                // Check its current shared EXP against the same finite-sum guard used by AddExperience.
+                var recipient = GetComponent<PlayerStats>();
+                if (preview.CanSubmit && preview.Reward == DeliveryReward.Experience
+                    && (!recipient.IsServer || !recipient.IsSpawned || recipient.NetworkManager != NetworkManager
+                        || !DeliveryRules.CanAddExperience(recipient.Exp, preview.Experience)))
+                    preview.Status = DeliveryStatus.InvalidSettings;
+                result.Status = preview.Status;
+                if (preview.CanSubmit)
+                {
+                    processingDelivery = true;
+                    try
+                    {
+                        var indices = new int[ids.Length];
+                        for (int i = 0; i < ids.Length; i++) indices[i] = FindWeapon(ids[i]);
+                        System.Array.Sort(indices);
+                        for (int i = indices.Length - 1; i >= 0; i--) weapons.RemoveAt(indices[i]);
+                        result.Status = DeliveryStatus.Success; result.Reward = preview.Reward; result.ConsumedCount = ids.Length;
+                        result.ActualRepair = preview.Reward == DeliveryReward.Repair ? fortress.ServerRepair(preview.OfferedValue) : 0f;
+                        result.Experience = preview.Experience;
+                        // Publish success before EXP can open a shared level choice and close the session.
+                        lastDeliveryResult = result; DeliveryResultRpc(result);
+                        if (result.Experience > 0f) recipient.AddExp(result.Experience);
+                        return;
+                    }
+                    finally { processingDelivery = false; }
+                }
+            }
+        }
+        lastDeliveryResult = result; DeliveryResultRpc(result);
+    }
+    [Rpc(SendTo.Owner)]
+    private void DeliveryResultRpc(DeliveryResult result)
+    {
+        if (result.RequestId >= lastDeliveryResult.RequestId) lastDeliveryResult = result;
+        if (Delivery != null) Delivery.ReceiveResult(result);
     }
 
     private GameObject CreateWeaponVisual(ItemData weapon, Transform parent, float side)

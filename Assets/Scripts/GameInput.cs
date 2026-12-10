@@ -6,6 +6,17 @@ using UnityEngine.InputSystem;
 // 新旧どちらの Input System でも動く入力ヘルパー
 public static class GameInput
 {
+    public static bool InteractPressed
+    {
+        get
+        {
+#if ENABLE_INPUT_SYSTEM
+            return Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame;
+#else
+            return Input.GetKeyDown(KeyCode.E);
+#endif
+        }
+    }
     // WASD / 矢印キー
     public static Vector2 Move
     {
