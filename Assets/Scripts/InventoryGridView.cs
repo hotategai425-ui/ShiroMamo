@@ -5,7 +5,7 @@ using UnityEngine;
 // 表示順と図形のみ。装備投影・抽選・個体性能の計算は行わない。
 public enum InventoryGridSort { Rarity, Kind, Performance, Favorite, Newest, Oldest }
 public enum InventoryGridMetric { AttackMultiplier, ShieldReduction, Hp }
-public enum InventoryWeaponKind { Sword, Book, Shield, Greatsword, Hammer, Unknown }
+public enum InventoryWeaponKind { Sword, Book, Shield, Greatsword, Hammer, Unknown, Staff }
 
 public static class InventoryGridView
 {
@@ -15,6 +15,7 @@ public static class InventoryGridView
     public static InventoryWeaponKind Kind(ItemData item)
     {
         if (item == null) return InventoryWeaponKind.Unknown;
+        if (item.IsStaff) return InventoryWeaponKind.Staff;
         if (item.IsShield) return InventoryWeaponKind.Shield;
         if (item.attackType == WeaponAttackType.Projectile) return InventoryWeaponKind.Book;
         if (item.UsesTwoHands) return item.HasGroundSlam ? InventoryWeaponKind.Hammer : InventoryWeaponKind.Greatsword;
@@ -30,6 +31,7 @@ public static class InventoryGridView
             case InventoryWeaponKind.Shield: return "盾";
             case InventoryWeaponKind.Greatsword: return "大剣";
             case InventoryWeaponKind.Hammer: return "ハンマー";
+            case InventoryWeaponKind.Staff: return "杖";
             default: return "同期中／不明";
         }
     }
@@ -76,6 +78,16 @@ public static class InventoryGridView
             Box(area, .16f, .14f, .68f, .29f);
             Box(area, .12f, .1f, .11f, .37f);
             Box(area, .77f, .1f, .11f, .37f);
+        }
+        else if (kind == InventoryWeaponKind.Staff)
+        {
+            Line(area, .5f, .32f, .5f, .94f, .065f);
+            Line(area, .28f, .15f, .5f, .04f, .06f);
+            Line(area, .5f, .04f, .72f, .15f, .06f);
+            Line(area, .72f, .15f, .5f, .36f, .06f);
+            Line(area, .5f, .36f, .28f, .15f, .06f);
+            Box(area, .44f, .14f, .12f, .12f);
+            Box(area, .39f, .61f, .22f, .045f);
         }
         else if (kind == InventoryWeaponKind.Book)
         {

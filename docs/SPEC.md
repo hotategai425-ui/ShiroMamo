@@ -1,6 +1,18 @@
 # ShiroMamo 現行技術仕様
 
-更新日 2026-12-10 / 版 0.55
+更新日 2026-12-16 / 版 0.58
+
+## STAFF-01/02 両手杖（試作・検証中）
+
+専用StaffDataは2H/Epic、isStaffによる明示識別、基本攻撃倍率1.5・HP補正0・パッシブなし。ItemDatabaseは既存の後ろへ一度だけ追加しCreatorから試用、自然drop表には未登録。原本tue.fbx/材質/shadergraph/SampleSceneは変更せず、専用StaffVisualとCore/Glow/Shine複製を使用する。
+
+通常左はStaffParticleAttackのエフェクトを1クリック1回Spawn。元Coreの1粒×10回/.05秒Burst、Velocity曲線/寿命2秒を維持し専用複製のloopだけ解除。親を直進させず、実Core粒子位置をsimulationSpaceに従いLocal/Customから世界座標へ変換し、Hostが前位置→現在位置のSphereCast/初期Overlapで判定する。ユーザー指定によりCore子姿勢は元SampleSceneと同じidentityとし、親のLookRotation(aim)だけで視線へ合わせる。独自の110度補正は解除し、元の速度曲線/動きを保持する。YAML moveWithTransform:0は実nativeでLocalと確認済み。発光用Glow/Shineは無damage。プレイヤー等を除外し壁優先、接触粒子をdamage前に消去済みとして記録し、別Core粒子なら同じ敵にも粒子ごとに1回damage。同粒子の再hit/複数Collider重複を防ぐが、発動全体の敵単位制限は設けない。staffParticleDamageMultiplier=1の試用値、基本間隔.5秒に既存速度補正。旧5弾/20度/.4/弾速20の人工散弾設定は通常処理で使用しない。
+
+右はWeaponSecondaryAction.ExplosiveOrb=3、大型球1発・弾速6・寿命5秒・接触半径.4m、敵/壁/床接触で爆風半径3m・通常基準×2を1回、直撃加算なし。寿命切れは消滅。これらはInspectorで変更する試遊仮値。右CD6秒は攻撃速度非連動、通常CDとは独立し移動/jump/dashを維持。既存の実装備変更/死亡などの共通CDリセットを使用する。
+
+Hostが発射/接触/爆風を確定、爆風は同Manager生存敵を個体IDで重複除外し環境遮蔽を確認、自傷なし。会心/Guardianは発射時保存。通常は同発動の会心結果を共用、Host seed/発動ID/経過と消去粒子seed集合を同期し各端末で既存素材を再生。途中参加は現在経過から復元するが、端末ごとの粒子/物理の完全一致は保証せずHostだけでdamageを判定。共有選択停止は粒子simulationと右球の移動/寿命を停止、Creator時間停止中は既存Player武器と同様に使用可能。
+
+PlayerAttack.Staff.csはHasExplosiveOrb/CanStartExplosiveOrb、StaffParticleDamagePreview/StaffParticleDamageMultiplier、ExplosiveOrbDamagePreview/Radius/Speed/Lifetimeを公開。共通HasSecondaryAction/CDへ統合。UIはStaffを本と別分類し、左エフェクト1回再生/発動威力と右爆発球を別表示、右の技能アイコン/役割別比較/設定由来の詳細を表示する。通常詳細の計算済み威力は選択個体が現在の杖個体と同じときだけ表示し、別個体の実値を誤用しない。検証の最終結果はHANDOFFへ記載し、実Unity/IL/RPC/GUI/別PC・Buildは別途確認する。
 
 ## EXP-ORB-COLOR-01 EXP玉の色（実装・試遊待ち）
 
@@ -10,9 +22,9 @@ ExpOrbの実amountはHost書込/Everyone読取NV、Spawn前pending・Spawn後Hos
 
 現W4はHP2.7/攻撃2.3/EXP2.5/速度1.2/drop1.4、W5はHP2.9/攻撃2.6/EXP4/速度1.2/drop1.4。WaveManager初期値とgameplay保存値一致。W1-3と出現・時間・必要EXP式不変。Goblin/自爆通常撃破EXPは25/40、Orc/Witch75/120。Witch弾にも生成時攻撃倍率を適用。自爆20は独立設定で不変、自爆時報酬なし。保存値と算出経路の静的確認のみ、実生成未確認。
 
-## DELIVERY-01 砦納品（実装・試遊待ち）
+## DELIVERY-01/02 砦納品（余剰EXP化・実装済み、試遊待ち）
 
-PlayerEquipment.DeliveryはAwake付与のDeliveryController。EはCollectのみ、砦外接boundsへの3D距離5m近似と実砦Raycastで開設、Host ticket/設定snapshot。IsOpen/IsOpening/IsPending/CanOpenPrompt、GetEligibility/GetEligibleCommonIds/Preview/Submit/LastResult/SessionTicket/PendingRequestId公開。確定は向き再要求せずphase/距離/生存/同砦/所持・装備・favorite再検証。複数ID全検証→全削除→修理or既存共有EXP、無効混入/重複/上限/不正レートは全拒否、ticket/requestIdで再消費防止。HP判定はbatch開始1回、回復上限clip/余剰EXPなし。Fortress.ServerRepairはHost・生存砦のみ。成功応答はEXP選択再入より先、消費前に受給者/有限EXP増分も検証。
+PlayerEquipment.DeliveryはAwake付与のDeliveryController。EはCollectのみ、砦外接boundsへの3D距離5m近似と実砦Raycastで開設、Host ticket/設定snapshot。IsOpen/IsOpening/IsPending/CanOpenPrompt、GetEligibility/GetEligibleCommonIds/Preview/Submit/LastResult/SessionTicket/PendingRequestId公開。確定は向き再要求せずphase/距離/生存/同砦/所持・装備・favorite再検証。複数ID全検証→全削除→修理と必要な共有EXP、無効混入/重複/上限/不正レートは全拒否、ticket/requestIdで再消費防止。HP判定はbatch開始1回、回復上限まで修理し余剰を共有EXPへ回す。全品の回復量合計H・EXP合計E・実回復Rから余剰EXP=E×(H−R)/H（満HP時はE）を純規則で計算し、武器順序に依存させない。現HP/EXPレート同値では余剰HP相当がそのままEXPとなる。Reward.RepairでもExperience>0を許し、Preview/ResultのActualRepairとExperienceを併記する。Fortress.ServerRepairはHost・生存砦のみ。成功応答はEXP選択再入より先、混合報酬もEXP>0なら消費前に受給者/有限EXP増分を検証する。
 
 Resources/Progression/DeliverySettings.assetで距離5/上限256/HP・EXP各C5R15E40を調整、開設中設定は固定snapshot・HPはlive。Inventory納品modeで本人操作/視点抑止・相棒/時計不変、Esc/閉じる/I/Creator/死亡/Collect終了/共有停止で閉じる。HUD同gridにID複数選択/保護理由/Common一括/修理十字・EXP結晶/HPと見込み・結果。納品中装備/favorite/Drop操作無効、通常mode維持。全現sourceコンパイル/局所数値のみ成功、Unity/RPC未確認。
 

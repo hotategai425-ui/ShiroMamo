@@ -138,7 +138,7 @@ public static class InventoryComparisonView
         }
         return changes.ToArray();
     }
-    private static InventorySkillBadge[] Active(WeaponSecondaryAction action) => action == WeaponSecondaryAction.GroundSlam || action == WeaponSecondaryAction.Spin
+    private static InventorySkillBadge[] Active(WeaponSecondaryAction action) => InventorySkillIcons.SupportedActive(action)
         ? new[] { new InventorySkillBadge(action) } : new InventorySkillBadge[0];
     public static string RoleName(InventorySkillRole role) => role == InventorySkillRole.Innate ? "固有パッシブ"
         : role == InventorySkillRole.Common ? "共通パッシブ" : "アクティブ";

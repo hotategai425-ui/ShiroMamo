@@ -1,0 +1,58 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: acf33280e6c5a1d41806e1d6899c04ff, type: 3}
+  m_Name: StaffData
+  m_EditorClassIdentifier:
+  displayName: "\u4E21\u624B\u6756\uFF08\u8A66\u4F5C\uFF09"
+  slot: 0
+  rarity: 2
+  pickupVisualPrefab: {fileID: 3342264638143983543, guid: 886650a3d1d7c31b29676585e16f1699, type: 3}
+  attackType: 1
+  handedness: 1
+  secondaryAction: 3
+  secondaryActionCooldown: 6
+  slamRange: 5
+  slamAngle: 90
+  slamHeightTolerance: 1.5
+  slamDamageMultiplier: 2
+  slamInterval: 1.5
+  slamWindup: 0.3
+  slamKnockbackMultiplier: 2
+  airSlamWindup: 0.3
+  airSlamFallSpeed: 25
+  airSlamHorizontalFactor: 0.25
+  projectilePrefab: {fileID: 0}
+  projectileSpeed: 20
+  projectileLifetime: 2
+  bladeBase: {x: 0, y: 0.2, z: 0}
+  bladeTip: {x: 0, y: 1.4, z: 0}
+  bladeRadius: 0.45
+  swingDuration: 0.3
+  meleeScale: 0.55
+  heldPositionOffset: {x: 0, y: 0, z: 0}
+  shieldThrustDistance: 0.65
+  attackMultiplier: 1.5
+  damageReductionRate: 0
+  maxHpBonus: 0
+  weaponRarityRolls: []
+  innateSkill: 0
+  commonSkillCandidates:
+  salvageExp: 5
+  isStaff: 1
+  normalAttackIntervalOverride: 0.5
+  explosiveOrbPrefab: {fileID: 4901875289376559608, guid: f3ab8632f41be69390659111297bc4e2, type: 3}
+  explosiveOrbSpeed: 6
+  explosiveOrbLifetime: 5
+  explosiveOrbRadius: 3
+  explosiveOrbDamageMultiplier: 2
+  staffParticlePrefab: {fileID: 4901875289376559608, guid: aec1271979a06fab27eb6638859968dc, type: 3}
+  staffParticleDamageMultiplier: 1

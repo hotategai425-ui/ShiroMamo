@@ -95,12 +95,15 @@ public sealed class DeliveryInventoryView
     }
 
     public static string Forecast(DeliveryPreview preview, int maximum) => !preview.CanSubmit ? StatusText(preview.Status, maximum)
-        : preview.Reward == DeliveryReward.Repair ? $"砦を修理 +{preview.ActualRepair:0.##} HP"
-        : $"共有経験値 +{preview.Experience:0.##} EXP";
+        : RewardText(preview.ActualRepair, preview.Experience);
+
+    private static string RewardText(float repair, float experience) => repair > 0
+        ? $"砦を修理 +{repair:0.##} HP" + (experience > 0 ? $" ＋ 共有経験値 +{experience:0.##} EXP" : "")
+        : $"共有経験値 +{experience:0.##} EXP";
 
     public static string ResultText(DeliveryResult result, int maximum) => result.Status != DeliveryStatus.Success
         ? StatusText(result.Status, maximum) : $"納品完了：{result.ConsumedCount}個を消費／" +
-            (result.Reward == DeliveryReward.Repair ? $"砦を修理 +{result.ActualRepair:0.##} HP" : $"共有経験値 +{result.Experience:0.##} EXP");
+            RewardText(result.ActualRepair, result.Experience);
 
     public static void DrawSelection(Rect area, bool selected, bool eligible)
     {

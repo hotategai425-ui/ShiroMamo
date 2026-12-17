@@ -1,6 +1,76 @@
 # ShiroMamo 引き継ぎ
 
-更新日 2026-12-10
+更新日 2026-12-16
+
+## 2026-12-16 保存対象
+
+ユーザーのコミットpush指示でSTAFF-01/02（両手杖・元粒子1回再生・Local座標修正・元姿勢・粒子別damage）とDELIVERY-02（余剰共有EXP）を保存する。基礎/UIの実装予約は返却済み、杖の粒子別damageに合わせHUDの1粒表記だけ最終整合。最終全source Roslynと納品純規則9/UI6は成功。粒子は隔離Unity nativeで発生/Local座標を確認、製品で『出るようになった』はユーザー報告。元姿勢へ戻した後の向き・複数命中・納品の実操作/通信/Buildは未確認。実施した確認と限界はコミット本文へ記録する。
+
+user追加Assets/buki/Katana_Haruhito.fbx/metaは未依頼のモデル追加で今回の武器実装へ混ぜず、作業ツリーへ保持する。Logsの診断・probeはgit対象外。元SampleScene/杖FBX・材質は不変。
+
+## DELIVERY-02 納品の余剰を共有EXPへ（実装・コンパイル済み、試遊待ち）
+
+基礎/UI予約返却。今回製品変更はDeliverySettings.cs（HP/EXP両総量から混合報酬計算）、PlayerEquipment.cs納品部分（両総量・混合EXP消費前検証）、HUD.cs納品欄、DeliveryInventoryView.cs（実ActualRepair/Experience併記・混合2アイコン）の4ファイル。state/通信形式・レート資産は不変、全先行差分/userモデル保持。武器全件検証/消費→修理→成功通知→AddExp/レベル選択の順は維持する。
+
+最終全現source Roslyn成功（Logs/CodexDelivery2UIRoslyn.log、基礎Logs/delivery-overflow-roslyn.logはcompiler出力なし）。実純規則9確認（Logs/delivery-overflow-check.log：回復10+EXP90/満HP/十分不足/境界/異レート/混在順序/二人順次HP/不正値/混合EXP溢れ拒否）、実表示helper6確認（Logs/CodexDelivery2UIVerified.txt：混合/単独/Host結果/無効/192px配置）、diff空白エラーなし。実Unity納品・回復/EXP/共有レベル選択・GUI/2PC・RPC/Buildは未確認。SPEC/GAME_SPECへ余剰EXP仕様を反映、コミットpushなし。
+
+ユーザー承認：砦HP不足時の一括納品で余剰を捨てず共有EXPへ。例HP990/1000・納品100相当→修理10＋EXP90、満HPは全EXP、十分な不足なら回復のみ。既存の武器全件消費/所有・装備・favorite保護/Host再検証/再送拒否/レベル選択連携は維持する。
+
+基礎予約DeliverySettings.csの純規則とPlayerEquipment納品口、必要ならDeliveryController/Fortressの納品関係のみ。UI予約HUD納品欄/DeliveryInventoryView.csのみ、余剰切捨て案内を除去して回復とEXP両方を実Preview/Resultから表示。HP/EXPレートが異なる場合も順序に依存しないよう合計HPの未使用比率を合計EXPへ掛ける方式、現同値設定では余剰HPとEXPが一致。EXP受領ガードを混合報酬でも消費前に行う。既存stateの両fieldを使用し通信変更は最小。杖等の先行未コミット差分とuser新Katanaモデルは保持。必要compile/局所確認のみ、実Unity/GUI/RPCは別確認、コミットpushなし。
+
+## STAFF-02 同敵へ粒子ごとにダメージ（基礎実装済み・試遊待ち）
+
+基礎チャットでのユーザー指示『同じ敵に当たっても複数入るようにしてください』により、StaffParticleAttack.csの発動全体hitEnemies制限を除去。別Core粒子なら同じ敵にも各1回damage、killedSeeds確定→damageの順で同粒子の再hit/複数Collider重複防止を維持。単球倍率/曲線/表示/座標変換/右は変更なし。複数球命中時の総ダメージは増える。基礎の全source Roslyn exit0報告（Logs/staff-particle-per-ball-roslyn.logはcompiler出力なしの0byte、実行toolの終了0を確認）、粒子消費先行のコード照合、diff空白エラーなし。実Unity複数命中/通信は未確認。SPEC/GAME_SPECの現行記述を司令塔が更新、コミットpushなし。他の新規モデル等は保持・今回対象外。
+
+## STAFF-02 元素材の姿勢へ（修正済み・試遊待ち）
+
+基礎予約返却。今回変更StaffParticleAttack.prefabのCore子回転とEulerHintの2行だけ（X110→identity/0）。元SampleScene回転一致、他行同一/曲線・放出・寿命・右維持、ParticleWorldPositionと親LookRotation維持を照合、diff空白エラーなし。設定だけの修正なので再compile/native反復なし。修正後の実表示/向き/通信は未確認。
+
+ユーザー確認『出るようになったけど向きがおかしい』、詳細は『上向きにでてから見ている方向に進む、作られた向きで出してほしい』。元素材の向き/動きを優先し、司令塔が追加したCore子X110度補正を解除してSampleSceneのidentityへ戻す。親の照準LookRotationだけ維持、表示を直したParticleWorldPosition変換は保持する。基礎へ通常Prefab回転だけを予約、新曲線/速度/発射点/他補正/右変更なし。Prefabだけなら再compile/native反復不要、元回転一致/曲線不変の差分確認に留める。コミットpushなし。
+
+## STAFF-02 左不表示再報告（座標変換・発射姿勢を修正、製品再試遊待ち）
+
+基礎追加予約返却。変更StaffParticleAttack.cs（座標変換・Velocity Local明示・診断）とStaffParticleAttack.prefabの子姿勢、先行診断はPlayerAttack/PlayerAttack.Staff。最終全C# Roslyn成功（Logs/staff-particle-coordinate-roslyn.log）、diff空白エラーなし。実入力/製品Host衝突/NGOは未確認。前の『実粒子world simulation』記述は誤りだったためSPEC現行記述を訂正。
+
+隔離の最小Unity native probeで実Prefabの粒子発生を確認。実main.simulationSpaceはLocalであり、以前のTraceCoreがparticle.positionをWorldとして扱った仮定は誤り。ParticleWorldPositionでLocal/Custom/Worldを正しく扱い、Host Sweepと診断viewportへ同じ世界座標を使用するよう修正。専用Core/Glow/Shine一式の子姿勢X110度で元曲線の進行軸を照準前方へ合わせた。速度曲線・放出数・威力・右球は変更しない。
+
+Logs/staff-particle-native-world-position.logの実Unity確認：mainSpace=Local、変換後先頭粒子は.4秒(-.07,.08,1.23)、.5秒(-.09,-.05,1.48)、全3系統で前方条件成功/COMPLETE。これ以前のraw位置による前方チェック2回は失敗し、座標系の取り違えを特定する証拠となった。Native probeはNGOを外した実Prefabの粒子・姿勢であり製品の入力/Spawn/RPC/接触成功を示すものではない。前Play不足候補だけでは直らなかった。診断ログはEditor/Developmentに残し、実ゲームでまだ出なければ1クリックのStaffDiagを確認する。
+
+ユーザー再試遊『出てないね』、Play開始候補修正では解消していない。基礎がEditor/Development限定StaffDiagをPlayerAttack/PlayerAttack.Staff/StaffParticleAttackへ追加。クリックedgeを共通停止return前にも記録し、Host受理→Spawn→初期系統設定→最初の粒子数→最初の衝突先を追う（フレームごとの大量ログなし）。発数/威力/右/元素材は変更しない。Logs/staff-particle-diagnostic-roslyn.logでcompile成功。次の1クリックの実Editor.logを確認して原因を絞る。診断追加を不具合解消とは扱わない。コミットpushなし。
+
+## STAFF-02 左通常が表示されない（開始手順を修正、再試遊待ち）
+
+基礎予約返却。製品変更StaffParticleAttack.csのOnNetworkSpawnだけ。Stop/Clear→seed→Play(false)を1回→Simulate(経過,restart:false)→Pause(false)へ変更、毎framePlayは追加しない。全C# Roslyn成功（Logs/staff-particle-start-roslyn.log）、開始順/Play1箇所を静的照合（Logs/staff-particle-start-static.log）、diff空白エラーなし。右/Prefab/曲線/威力は今回未編集。
+
+最小native probeはLogs/ParticleNativeProbeで1回起動を試したが、Unityログ/Library/プロセスが生成・観測されず実行結果なしで打切り。原因のnative比較も粒子発生の実確認も未実施、開始保証不足に対する候補修正として扱う。ユーザーのUnity/製品設定を操作せず、再生停止→再実行で左を再試遊してもらう。まだ不表示解消済みとは扱わない。
+
+ユーザー報告『左クリック何もでなくなった』。基礎へStaffParticleAttackの単発再生開始/粒子生成状態・通常発射入口/Prefab参照登録の局所修正を予約。右大型球/他武器/UIは保持。StopEmittingAndClear後にSimulateのみでPlayがない点は原因候補であり、まだ確定原因とは扱わない。実粒子の確認可否を調べるがユーザー実行中Unityの停止や製品設定変更、隔離環境修復拡大は行わない。前回コンパイル/静的確認が粒子発生の実動作保証にならなかったことを明記し、修正後も実Unity確認範囲を分ける。コミットpushなし。
+
+## STAFF-02 通常攻撃を既存粒子1回再生へ（実装・コンパイル済み、試遊待ち）
+
+全予約返却。基礎変更PlayerAttack.Staff/PlayerAttackの通常入口・ItemData/StaffData/DefaultNetworkPrefabs、新規StaffParticleAttack.cs/meta・Prefab/meta。自分作成の旧StaffShotgunProjectileは参照ゼロ確認後削除し登録置換。UIはHUDの左案内/通常詳細だけ、旧発数/角度/1弾値を除去しStaffParticleDamagePreviewを使用（詳細は装備中の選択個体だけ数値表示）。右の既存大型爆発球は今回書込みなし、開始前hashは未取得なのでgit diffだけで右不変の実証とはしない。原本素材は不変、全先行差分保持。
+
+設定はStaffDataのstaffParticleDamageMultiplier=1、元放出/速度/寿命はStaffParticleAttack.prefab。元3系統のInitial/Shape/Emission/Velocityブロック一致と内部参照/登録を静的照合、Host実粒子のみdamage、消去seed共有/現在経過から途中参加復元。全C# Roslyn成功（Logs/staff-particles-roslyn.log、Logs/CodexStaffParticleUIRoslyn.log）、実接触優先helper.NET4確認（Logs/particle-contact-check.log）、静的照合（Logs/staff-particle-static.log）、HUD旧参照なし/個体ガード照合（Logs/CodexStaffParticleUIVerified.txt）、diff空白エラーなし。
+
+Unity import/実粒子生成・判定幅・曲線軌道Sweep/壁・多Collider/装飾seed対応消去/停止復帰・途中参加/Netcode IL・RPC/2PC・Relay/Buildは未確認。元曲線を使うため旧速度20×寿命2の射程は保証しない。試遊はF2『両手杖（試作）』＋Epicから左1クリックの見た目/命中/壁停止と右維持を確認。コミットpushなし。
+
+ユーザー要望：元エフェクトが既に散弾なので、1クリックで1回再生しエフェクト自体に当たり判定を持たせる。STAFF-01の人工5弾/20度/20m/sを左から置換。元Coreは初速0・寿命2秒、1粒×10回/.05秒BurstとVelocity曲線で移動、Glow/Shineは装飾。専用複製だけloopを切り、元の放出/速度を維持。HostがCore実粒子の前位置→現在位置を判定する案を採用（Playerと環境が同Layerのため、Particle Collisionの一律自動消滅を避ける）。1発動同敵1回、試用倍率1.0、装飾は無damage。右の大型接触爆発球は維持。
+
+基礎へ新StaffParticleAttack.cs/metaと通常専用Prefab、PlayerAttack.Staff/必要入口/ItemData/StaffData/通常登録整合を予約。原本Scene/モデル/材質・他武器/右球保持。UIへHUD通常説明の実API差替えだけ予約、発数表示不要。共有停止/Creatorとの扱い維持、Host通知/seedで各端末を再生。実粒子・物理・通信の動作は未確認として区別し、コンパイル/最小局所確認まで。コミットpushなし。
+
+## STAFF-01 両手杖・通常散弾と大型爆発球（実装・コンパイル済み、試遊待ち）
+
+基礎/UI全予約返却。基礎変更ItemData/ItemDatabase/PlayerAttack/PlayerAttack.Spin（共通predicate1行）/DefaultNetworkPrefabs、新規PlayerAttack.Staff.cs/meta・StaffExplosiveOrb.cs/meta・StaffData.asset/meta・StaffVisual.prefab/meta・StaffShotgunProjectile/StaffExplosiveOrb/StaffExplosionVisualの各Prefab/meta。HammerSlam・MagicProjectile・原本モデル/材質/shadergraph/SampleSceneは未変更。UIはHUD/InventoryGridView/InventorySkillIcons/InventoryComparisonViewの4ファイルだけ。共有文書3件を司令塔が更新、コミットpushなし。
+
+試用はEditor/Development HostのF2→武器一覧『両手杖（試作）』＋Epic。Creator専用で自然dropなし。StaffData.assetで通常5発/全角20度/各基準.4・基本間隔.5秒/弾速20/寿命2、右は速度6/寿命5/爆風3m/基準2倍/CD6秒を調整。基本倍率1.5・HP0・パッシブなし。右接触半径.4と既存Core一式による爆発表示.35秒はStaffExplosiveOrb.prefab、持ち方はStaffVisual.prefab。正式性能ではなく試遊仮値。通常と右CD独立、移動/jump/dash維持、直撃加算なし/壁遮蔽/自傷なし/寿命切れ消滅。
+
+現全製品C#付属Roslyn成功（Logs/staff-roslyn.log、Logs/CodexStaffUIRoslyn.log）。実方向関数.NET7確認（Logs/staff-check.log）、UI役割/分類等の実helper6確認（Logs/CodexStaffUIVerified.txt）、Prefab内部参照/GUID/登録/設定と爆風経路の静的照合（Logs/staff-final-refs.log）、diff空白エラーなし。Unity import/モデル握り・サイズ/particle追従・爆発の見やすさ/実命中・操作/Netcode IL・RPC/別PC・Relay/Build・shader strippingは未確認。試遊で左散弾/右接触爆発とCD、壁遮蔽を確認する。検証を実Unity成功へ読み替えない。
+
+ユーザー確定（12/16）：左通常は小球の散弾、右スキルは大きめの遅い球1発が敵・壁・地面に当たると爆発。先の右散弾案から役割を変更。プロジェクト内の既存エフェクトを使用する指定あり。SampleSceneのCore（球本体、子Glow/Shine）と杖の専用Prefabは準備済み、原本モデル・材質・SampleSceneは保持。性能数値は調整可能な試用仮値として整理し、基礎/UIへ実装再開依頼済み。既存2H Epic/装備とCDリセットを再利用し、自然ドロップ追加は今回行わない。DefaultNetworkPrefabsの現差分は準備弾GUID登録1件、実行主体不明だが参照一致のため保持。
+
+基礎担当へItemData/ItemDatabase/PlayerAttackと必要partial、HammerSlamの共通CD接続条件、専用新規Data/表示/弾Prefab、NetworkPrefab登録を予約。モデルとCore抽出も基礎が一括担当、演出担当との同時Prefab編集なし。UI担当へHUD持ち物/右技表示・InventoryGridView/InventorySkillIcons/必要InventoryComparisonViewだけ予約し、実API照合後に接続。Projectileを一律本と分類しない表示契約が必要。司令塔は文書のみ。開始時statusクリーン、HEAD 2f55852。
+
+必要最小のコンパイル/局所確認に限定し、Unity実入力・GUI・IL/RPC・別PC/Buildは別途未確認として報告。コミットpushは指示待ち。
 
 ## 2026-12-10 倍率・EXP玉の保存時点
 

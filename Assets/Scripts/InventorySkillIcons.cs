@@ -19,7 +19,7 @@ public readonly struct InventorySkillBadge
 public static class InventorySkillIcons
 {
     public static WeaponSecondaryAction Action(ItemData item) => item == null ? WeaponSecondaryAction.None
-        : item.HasGroundSlam ? WeaponSecondaryAction.GroundSlam : item.HasSpinAttack ? WeaponSecondaryAction.Spin : WeaponSecondaryAction.None;
+        : item.HasExplosiveOrb ? WeaponSecondaryAction.ExplosiveOrb : item.HasGroundSlam ? WeaponSecondaryAction.GroundSlam : item.HasSpinAttack ? WeaponSecondaryAction.Spin : WeaponSecondaryAction.None;
 
     public static InventorySkillBadge[] Passives(WeaponSkillLoadout skills, InventorySkillRole? role = null)
     {
@@ -33,15 +33,18 @@ public static class InventorySkillIcons
     public static InventorySkillBadge[] Card(WeaponSkillLoadout skills, WeaponSecondaryAction active)
     {
         var result = new List<InventorySkillBadge>();
-        if (active == WeaponSecondaryAction.GroundSlam || active == WeaponSecondaryAction.Spin) result.Add(new InventorySkillBadge(active));
+        if (SupportedActive(active)) result.Add(new InventorySkillBadge(active));
         result.AddRange(Passives(skills));
         return result.ToArray();
     }
 
     public static string Name(InventorySkillBadge badge) => badge.IsActive
-        ? badge.Active == WeaponSecondaryAction.GroundSlam ? "叩きつけ" : badge.Active == WeaponSecondaryAction.Spin ? "回転斬り" : "未対応アクティブ"
+        ? badge.Active == WeaponSecondaryAction.ExplosiveOrb ? "爆発球" : badge.Active == WeaponSecondaryAction.GroundSlam ? "叩きつけ" : badge.Active == WeaponSecondaryAction.Spin ? "回転斬り" : "未対応アクティブ"
         : badge.Passive == WeaponSkillId.Poison || badge.Passive == WeaponSkillId.Pierce || badge.Passive == WeaponSkillId.Reflect
             ? WeaponSkillSettings.GetDisplayName(badge.Passive) : $"未対応 ID{(int)badge.Passive}";
+
+    public static bool SupportedActive(WeaponSecondaryAction action) => action == WeaponSecondaryAction.GroundSlam
+        || action == WeaponSecondaryAction.Spin || action == WeaponSecondaryAction.ExplosiveOrb;
 
     public static string Description(InventorySkillBadge badge) => badge.Passive == WeaponSkillId.Poison
         || badge.Passive == WeaponSkillId.Pierce || badge.Passive == WeaponSkillId.Reflect
@@ -55,7 +58,14 @@ public static class InventorySkillIcons
         {
             GUI.color = badge.IsActive ? new Color(1f, .76f, .32f) : badge.Passive == WeaponSkillId.Poison
                 ? new Color(.45f, 1f, .55f) : badge.Passive == WeaponSkillId.Pierce ? new Color(.4f, .86f, 1f) : new Color(.85f, .65f, 1f);
-            if (badge.IsActive && badge.Active == WeaponSecondaryAction.GroundSlam)
+            if (badge.IsActive && badge.Active == WeaponSecondaryAction.ExplosiveOrb)
+            {
+                Box(rect, .32f, .32f, .36f, .36f);
+                Line(rect, .15f, .15f, .27f, .27f, .07f); Line(rect, .73f, .73f, .88f, .88f, .07f);
+                Line(rect, .15f, .85f, .27f, .73f, .07f); Line(rect, .73f, .27f, .88f, .12f, .07f);
+                Line(rect, .5f, .02f, .5f, .22f, .07f); Line(rect, .5f, .78f, .5f, .98f, .07f);
+            }
+            else if (badge.IsActive && badge.Active == WeaponSecondaryAction.GroundSlam)
             {
                 Box(rect, .27f, .12f, .5f, .22f); Line(rect, .5f, .3f, .5f, .63f, .1f);
                 Line(rect, .18f, .8f, .37f, .65f, .07f); Line(rect, .63f, .65f, .83f, .8f, .07f); Box(rect, .18f, .87f, .66f, .06f);

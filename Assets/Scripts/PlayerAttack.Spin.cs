@@ -38,7 +38,7 @@ public partial class PlayerAttack
     public bool HasSpinAttack => stats != null && stats.Equipment.UsesTwoHandedWeapon
         && stats.Equipment.TwoHandedWeaponInstance.Definition != null
         && stats.Equipment.TwoHandedWeaponInstance.Definition.HasSpinAttack;
-    public bool HasSecondaryAction => HasGroundSlam || HasSpinAttack;
+    public bool HasSecondaryAction => HasGroundSlam || HasSpinAttack || HasExplosiveOrb;
     public bool IsSpinAttackActive => spinAttack.Value.Active && !stats.IsDead && HasSpinAttack
         && stats.Equipment.TwoHandedWeaponInstance.InstanceId == spinAttack.Value.InstanceId;
     public float SpinDuration => IsSpinAttackActive ? spinAttack.Value.Duration : HasSpinAttack ? stats.Equipment.TwoHandedWeaponInstance.Definition.spinDuration : 0f;

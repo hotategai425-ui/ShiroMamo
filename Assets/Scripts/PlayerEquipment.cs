@@ -340,13 +340,15 @@ public class PlayerEquipment : NetworkBehaviour
         status = DeliveryRules.ValidateIds(ids, config.MaxBatchSize, GetDeliveryEligibility);
         if (status != DeliveryStatus.Ready) return new DeliveryPreview { Status = status, Count = ids != null ? ids.Count : 0 };
         float hp = fortress.CurrentHp, maximum = fortress.MaxHp;
-        bool repair = hp < maximum; double offered = 0;
+        double offeredHp = 0, offeredExp = 0;
         foreach (var id in ids)
         {
-            offered += config.Rate(GetInventoryInstance(FindWeapon(id)).Rarity, repair);
+            var rarity = GetInventoryInstance(FindWeapon(id)).Rarity;
+            offeredHp += config.Rate(rarity, true);
+            offeredExp += config.Rate(rarity, false);
         }
-        var preview = DeliveryRules.Reward(hp, maximum, offered, ids.Count);
-        if (preview.CanSubmit && preview.Reward == DeliveryReward.Experience
+        var preview = DeliveryRules.Reward(hp, maximum, offeredHp, offeredExp, ids.Count);
+        if (preview.CanSubmit && preview.Experience > 0f
             && !DeliveryRules.CanAddExperience(GetComponent<PlayerStats>().Exp, preview.Experience))
             preview.Status = DeliveryStatus.InvalidSettings;
         return preview;
@@ -402,7 +404,7 @@ public class PlayerEquipment : NetworkBehaviour
                 // Spawned server PlayerStats registered with TeamProgression in OnNetworkSpawn.
                 // Check its current shared EXP against the same finite-sum guard used by AddExperience.
                 var recipient = GetComponent<PlayerStats>();
-                if (preview.CanSubmit && preview.Reward == DeliveryReward.Experience
+                if (preview.CanSubmit && preview.Experience > 0f
                     && (!recipient.IsServer || !recipient.IsSpawned || recipient.NetworkManager != NetworkManager
                         || !DeliveryRules.CanAddExperience(recipient.Exp, preview.Experience)))
                     preview.Status = DeliveryStatus.InvalidSettings;

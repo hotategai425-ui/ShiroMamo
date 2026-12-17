@@ -319,10 +319,9 @@ public class HUD : MonoBehaviour
         var fortress = Fortress.For(equipment.NetworkManager);
         string hp = fortress != null ? $"砦HP {fortress.CurrentHp:0.##} / {fortress.MaxHp:0.##}" : "砦HPを同期しています……";
         string warning = !preview.CanSubmit ? $"1回の上限 {delivery.MaxBatchSize}個。選択は自動で切り捨てません。"
-            : preview.Reward == DeliveryReward.Repair ? $"選択{preview.Count}個をすべて消費／余剰{preview.Excess:0.##} HPは切り捨て。確定時に再計算。"
-            : $"選択{preview.Count}個をすべて消費。確定時の砦HPで報酬を再確認します。";
+            : $"選択{preview.Count}個をすべて消費。砦修理を優先し、余剰は共有EXPへ。確定時に再計算。";
         string status = string.IsNullOrEmpty(deliveryResultMessage) ? DeliveryInventoryView.StatusText(preview.Status, delivery.MaxBatchSize) : deliveryResultMessage;
-        if (DrawDeliveryPanel(area, delivery.IsPending, preview.CanSubmit, preview.Reward == DeliveryReward.Repair,
+        if (DrawDeliveryPanel(area, delivery.IsPending, preview.CanSubmit, preview.ActualRepair > 0, preview.Experience > 0,
             delivery.IsPending ? "ホストの確定結果を待っています。" : DeliveryInventoryView.Forecast(preview, delivery.MaxBatchSize), hp, warning, status,
             () => deliverySelection.SelectIds(delivery.GetEligibleCommonIds()), deliverySelection.Clear))
         {
@@ -333,7 +332,7 @@ public class HUD : MonoBehaviour
         }
     }
 
-    private bool DrawDeliveryPanel(Rect area, bool pending, bool validPreview, bool repair, string forecast, string fortressHp,
+    private bool DrawDeliveryPanel(Rect area, bool pending, bool validPreview, bool repair, bool experience, string forecast, string fortressHp,
         string warning, string result, System.Action selectCommon, System.Action clear)
     {
         FillRect(area, new Color(.08f, .13f, .14f));
@@ -349,8 +348,16 @@ public class HUD : MonoBehaviour
             if (GUI.Button(new Rect(area.x + 356, area.y + 6, 116, 34), "全解除", buttonStyle)) { clear(); GUIUtility.ExitGUI(); }
             GUI.enabled = enabled;
             InventoryLabel(new Rect(area.x + 484, area.y + 6, area.width - 496, 36), $"納品対象：{deliverySelection.Count}個", 21);
-            if (validPreview) DeliveryInventoryView.DrawReward(new Rect(area.x + 14, area.y + 51, 42, 42), repair);
-            InventoryLabel(new Rect(area.x + 66, area.y + 44, area.width - 82, 36), (pending ? "送信状態：" : "現在の見込み：") + forecast, 21);
+            if (validPreview)
+            {
+                if (repair && experience)
+                {
+                    DeliveryInventoryView.DrawReward(new Rect(area.x + 20, area.y + 48, 28, 28), true);
+                    DeliveryInventoryView.DrawReward(new Rect(area.x + 20, area.y + 78, 28, 28), false);
+                }
+                else DeliveryInventoryView.DrawReward(new Rect(area.x + 14, area.y + 51, 42, 42), repair);
+            }
+            InventoryLabel(new Rect(area.x + 66, area.y + 44, area.width - 82, 36), (pending ? "送信状態：" : "現在の見込み：") + forecast, 19);
             InventoryLabel(new Rect(area.x + 66, area.y + 80, area.width - 82, 32), fortressHp, 18);
             InventoryLabel(new Rect(area.x + 12, area.y + 113, area.width - 24, 30), warning, 16);
             var confirmRect = new Rect(area.xMax - 204, area.y + 148, 192, 36);
@@ -644,7 +651,15 @@ public class HUD : MonoBehaviour
         var definition = selected.Definition;
         WeaponSecondaryAction action = InventorySkillIcons.Action(definition);
         float y = 8;
-        float activeHeight = action == WeaponSecondaryAction.None ? 76 : 152;
+        if (definition.IsStaff)
+        {
+            var attack = inventoryOwner != null ? inventoryOwner.GetComponent<PlayerAttack>() : null;
+            bool equipped = inventoryOwner != null && inventoryOwner.TwoHandedWeaponInstance.InstanceId == selected.InstanceId;
+            string damage = attack != null && equipped ? $"1粒の攻撃力 {attack.StaffParticleDamagePreview:0.##}" : "1粒の攻撃力は装備後に確認できます。";
+            if (draw) InventoryLabel(new Rect(12, y, width - 24, 94), "通常（左クリック）：小球エフェクト\n1クリックで1回再生\n" + damage, 18);
+            y += 102;
+        }
+        float activeHeight = action == WeaponSecondaryAction.None ? 76 : action == WeaponSecondaryAction.ExplosiveOrb ? 184 : 152;
         if (draw)
         {
             var panel = new Rect(6, y, width - 12, activeHeight);
@@ -659,8 +674,10 @@ public class HUD : MonoBehaviour
                 InventoryLabel(new Rect(66, y + 40, width - 78, 34), InventorySkillIcons.Name(badge), 21);
                 string text = action == WeaponSecondaryAction.GroundSlam
                     ? $"CD {definition.secondaryActionCooldown:0.##}秒 ／ 前方 {definition.slamAngle:0.#}度\n地上射程 {definition.slamRange:0.##}m（空中は開始高度で拡大）"
-                    : $"持続 {definition.spinDuration:0.##}秒 ／ CD {definition.secondaryActionCooldown:0.##}秒\n射程 {definition.spinRange:0.##}m";
-                InventoryLabel(new Rect(66, y + 80, width - 78, 66), text, 17);
+                    : action == WeaponSecondaryAction.ExplosiveOrb
+                        ? $"大型球1発 ／ CD {definition.secondaryActionCooldown:0.##}秒 ／ 爆発半径 {definition.explosiveOrbRadius:0.##}m\n速度 {definition.explosiveOrbSpeed:0.##}m/s ／ 最大寿命 {definition.explosiveOrbLifetime:0.##}秒\n敵・壁・地面との接触で爆発"
+                        : $"持続 {definition.spinDuration:0.##}秒 ／ CD {definition.secondaryActionCooldown:0.##}秒\n射程 {definition.spinRange:0.##}m";
+                InventoryLabel(new Rect(66, y + 80, width - 78, activeHeight - 86), text, 17);
             }
         }
         y += activeHeight + 12;
@@ -922,6 +939,9 @@ public class HUD : MonoBehaviour
 
     private static string WeaponLabel(PlayerStats player, bool leftHand)
     {
+        var staffAttack = player.GetComponent<PlayerAttack>();
+        if (!leftHand && staffAttack != null && staffAttack.HasExplosiveOrb)
+            return "右クリック：爆発球\n" + SecondaryActionCooldownLabel(staffAttack.SecondaryActionCooldownRemaining);
         if (!leftHand)
         {
             var spinAttack = player.GetComponent<PlayerAttack>();
@@ -947,6 +967,9 @@ public class HUD : MonoBehaviour
             return $"{input}：両手装備の情報を同期中……";
         if (!instance.IsValid || definition == null)
             return $"{input}：素手\n攻撃力 {player.GetAttack(leftHand):0.##}";
+        if (leftHand && definition.IsStaff)
+            return "左クリック：小球エフェクト（1回再生）\n" +
+                (staffAttack != null ? $"1粒の攻撃力 {staffAttack.StaffParticleDamagePreview:0.##}" : "攻撃力を確認中……");
         return $"{input}：{ItemName(definition)}{(player.Equipment.UsesTwoHandedWeapon ? "（両手）" : "")} ［{RarityLabel(instance.Rarity)}］\n" +
             (definition.IsShield ? $"防御力 {FormatReduction(DisplayedReduction(instance))}"
                 : $"攻撃力 {player.GetAttack(leftHand):0.##}");

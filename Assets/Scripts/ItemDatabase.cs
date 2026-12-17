@@ -31,6 +31,13 @@ public class ItemDatabase : MonoBehaviour
             Array.Resize(ref items, count + 1);
             items[count] = greatsword;
         }
+        var staff = Resources.Load<ItemData>("Weapons/StaffData");
+        if (staff != null && (items == null || Array.IndexOf(items, staff) < 0))
+        {
+            int count = items == null ? 0 : items.Length;
+            Array.Resize(ref items, count + 1);
+            items[count] = staff;
+        }
     }
 
     public static ItemData Get(int index)

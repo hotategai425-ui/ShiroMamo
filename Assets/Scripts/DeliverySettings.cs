@@ -62,6 +62,7 @@ public struct DeliveryPreview
     public DeliveryStatus Status;
     public DeliveryReward Reward;
     public int Count;
+    // Repair can include Experience: unused HP value is converted using the batch EXP ratio.
     public float FortressHp, FortressMaxHp, OfferedValue, ActualRepair, Experience;
     public float Excess => Reward == DeliveryReward.Repair ? Math.Max(0, OfferedValue - ActualRepair) : 0f;
     public bool CanSubmit => Status == DeliveryStatus.Ready;
@@ -104,16 +105,22 @@ internal static class DeliveryRules
     }
     internal static DeliveryStatus Protection(bool owned, bool equipped, bool favorite)
         => !owned ? DeliveryStatus.NotOwned : equipped ? DeliveryStatus.Equipped : favorite ? DeliveryStatus.Favorite : DeliveryStatus.Ready;
-    internal static DeliveryPreview Reward(float hp, float maxHp, double offered, int count)
+    internal static DeliveryPreview Reward(float hp, float maxHp, double offeredHp, double offeredExp, int count)
     {
         if (!(hp > 0 && maxHp > 0 && hp <= maxHp) || float.IsInfinity(hp) || float.IsInfinity(maxHp)
-            || double.IsNaN(offered) || double.IsInfinity(offered) || offered < 0 || offered > float.MaxValue)
+            || !(offeredHp > 0 && offeredHp <= float.MaxValue) || !(offeredExp > 0 && offeredExp <= float.MaxValue))
             return new DeliveryPreview { Status = DeliveryStatus.InvalidSettings };
         bool repair = hp < maxHp;
-        float actualRepair = repair ? Fortress.RepairedHp(hp, maxHp, (float)offered) - hp : 0f;
+        float actualRepair = repair ? Fortress.RepairedHp(hp, maxHp, (float)offeredHp) - hp : 0f;
         if (repair && actualRepair <= 0f) return new DeliveryPreview { Status = DeliveryStatus.InvalidSettings };
+        // Use both batch totals, independent of item order and independently configurable HP/EXP rates.
+        // Float HP rounding can make the observed repair slightly exceed the offered value.
+        double unusedFraction = Math.Max(0d, Math.Min(1d, (offeredHp - actualRepair) / offeredHp));
+        double experience = offeredExp * unusedFraction;
+        if (experience > 0d && (float)experience <= 0f)
+            return new DeliveryPreview { Status = DeliveryStatus.InvalidSettings };
         return new DeliveryPreview { Status = DeliveryStatus.Ready, Reward = repair ? DeliveryReward.Repair : DeliveryReward.Experience,
-            Count = count, FortressHp = hp, FortressMaxHp = maxHp, OfferedValue = (float)offered,
-            ActualRepair = actualRepair, Experience = repair ? 0f : (float)offered };
+            Count = count, FortressHp = hp, FortressMaxHp = maxHp, OfferedValue = (float)(repair ? offeredHp : offeredExp),
+            ActualRepair = actualRepair, Experience = (float)experience };
     }
 }

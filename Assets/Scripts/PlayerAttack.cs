@@ -50,6 +50,7 @@ public partial class PlayerAttack : NetworkBehaviour
 
     private void Update()
     {
+        TraceStaffInput();
         if (IsSpawned && IsServer) TickGroundSlam();
         if (IsSpawned && IsServer) TickSpinAttack();
         if (IsOwner && localSpinPending && spinAttack.Value.AttackId >= localSpinId) localSpinPending = false;
@@ -70,6 +71,7 @@ public partial class PlayerAttack : NetworkBehaviour
     public bool RequestAttack(bool leftHand, Vector3 aim)
     {
         if (!IsSpawned || !IsOwner) return false;
+        if (!leftHand && HasExplosiveOrb) return BeginExplosiveOrb(aim) != 0;
         if (!leftHand && HasSpinAttack) return BeginSpinAttack() != 0;
         if (!leftHand && stats.Equipment.HasGroundSlam) return BeginAttack(false, aim) != 0;
         ItemData weapon = stats.Equipment.GetWeapon(leftHand);
@@ -85,6 +87,7 @@ public partial class PlayerAttack : NetworkBehaviour
     // 追跡入力はこの戻り値を使ってSubmitMeleePoseへ姿勢を送れる。
     public int BeginAttack(bool leftHand, Vector3 aim)
     {
+        if (!leftHand && HasExplosiveOrb) return BeginExplosiveOrb(aim);
         if (!leftHand && HasSpinAttack) return BeginSpinAttack();
         if (IsSpinAttackActive || localSpinPending) return 0;
         if (!leftHand && stats.Equipment.HasGroundSlam) return BeginGroundSlam(aim);
@@ -108,6 +111,7 @@ public partial class PlayerAttack : NetworkBehaviour
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
     private void AttackRpc(bool leftHand, Vector3 aim, int attackId)
     {
+        TraceStaffHostRequest(leftHand, attackId);
         if (IsSpinAttackActive) return;
         if (!stats.Equipment.IsAttackHandEnabled(leftHand)) return;
         if (stats.Equipment.UsesTwoHandedWeapon && groundSlam.Value.Active) return;
@@ -122,7 +126,8 @@ public partial class PlayerAttack : NetworkBehaviour
 
         ItemData weapon = stats.Equipment.GetWeapon(leftHand);
         bool projectile = weapon != null && weapon.attackType == WeaponAttackType.Projectile;
-        if (projectile && weapon.projectilePrefab == null) return;
+        if (projectile && !weapon.IsStaff && weapon.projectilePrefab == null) return;
+        if (projectile && weapon.IsStaff && !ValidStaffParticles(weapon)) return;
 
         if (weapon == null) aim.y = 0f;
         if (!(aim.sqrMagnitude > 0f) || float.IsInfinity(aim.sqrMagnitude)) return;
@@ -133,6 +138,7 @@ public partial class PlayerAttack : NetworkBehaviour
         nextAttack = now + GetNormalAttackInterval(weapon);
         if (projectile)
         {
+            if (weapon.IsStaff) { FireStaffParticles(weapon, aim); return; }
             // 球を壁の向こうに出さないよう、プレイヤーの横から発射する。
             Vector3 origin = transform.position + Vector3.up * 0.6f
                 + transform.right * (leftHand ? -0.35f : 0.35f);

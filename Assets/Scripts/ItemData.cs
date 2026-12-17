@@ -5,7 +5,7 @@ public enum ItemSlot { Weapon, Armor }
 public enum ItemRarity { Common, Rare, Epic }
 public enum WeaponAttackType { Melee = 0, Projectile = 1, ShieldBash = 2 }
 public enum WeaponHandedness { OneHanded = 0, TwoHanded = 1 }
-public enum WeaponSecondaryAction { None = 0, GroundSlam = 1, Spin = 2 }
+public enum WeaponSecondaryAction { None = 0, GroundSlam = 1, Spin = 2, ExplosiveOrb = 3 }
 
 [Serializable]
 public class WeaponRarityRoll
@@ -34,6 +34,21 @@ public class ItemData : ScriptableObject
     [Header("武器の攻撃方式")]
     public WeaponAttackType attackType = WeaponAttackType.Melee;
     public WeaponHandedness handedness;
+    public bool isStaff;
+    public bool IsStaff => isStaff && slot == ItemSlot.Weapon;
+    public StaffParticleAttack staffParticlePrefab;
+    [Min(0f)] public float staffParticleDamageMultiplier = 1f;
+    [Header("杖の通常散弾と爆発球（試作用調整値）")]
+    [Range(1, 64)] public int staffPelletCount = 5;
+    [Range(0f, 180f)] public float staffSpreadAngle = 20f;
+    [Min(0f)] public float staffPelletDamageMultiplier = 0.4f;
+    public StaffExplosiveOrb explosiveOrbPrefab;
+    [Min(0.1f)] public float explosiveOrbSpeed = 6f;
+    [Min(0.1f)] public float explosiveOrbLifetime = 5f;
+    [Min(0.01f)] public float explosiveOrbRadius = 3f;
+    [Min(0f)] public float explosiveOrbDamageMultiplier = 2f;
+    public bool HasExplosiveOrb => IsStaff && UsesTwoHands && attackType == WeaponAttackType.Projectile
+        && secondaryAction == WeaponSecondaryAction.ExplosiveOrb;
     public bool UsesTwoHands => handedness == WeaponHandedness.TwoHanded;
     public bool IsEpicOnlyWeapon => slot == ItemSlot.Weapon && UsesTwoHands;
     public bool AllowsGeneratedRarity(ItemRarity value) => IsAllowedGeneratedRarity(IsEpicOnlyWeapon, value);
@@ -45,7 +60,7 @@ public class ItemData : ScriptableObject
     public float secondaryActionCooldown = 6f;
     public bool HasGroundSlam => UsesTwoHands && IsMeleeAttack && secondaryAction == WeaponSecondaryAction.GroundSlam;
     public bool HasSpinAttack => UsesTwoHands && IsMeleeAttack && secondaryAction == WeaponSecondaryAction.Spin;
-    public bool HasSecondaryAction => HasGroundSlam || HasSpinAttack;
+    public bool HasSecondaryAction => HasGroundSlam || HasSpinAttack || HasExplosiveOrb;
     [Header("回転斬り")]
     [Min(0.01f)] public float spinDuration = 5f;
     [Min(0.01f)] public float spinRange = 3f;
